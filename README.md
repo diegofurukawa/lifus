@@ -161,7 +161,7 @@ A primeira linha de cada `tests/vm/test-*.sh` diz quais pendrives ele usa. `tool
 ### Publicar uma versão
 
 1. Atualize a versão no `CMakeLists.txt`, a data em `packaging/io.github.diegofurukawa.lifus.metainfo.xml` e o `CHANGELOG.md`.
-2. Envie a mudança e crie a tag com o mesmo número: `git tag v1.1.0 && git push origin v1.1.0`.
+2. Envie a mudança e crie a tag com o mesmo número: `git tag v1.2.0 && git push origin v1.2.0`.
 3. O GitHub Actions compila, testa e publica o `.deb`, o AppImage e o `SHA256SUMS` em Releases.
 
 ## Créditos e licença
