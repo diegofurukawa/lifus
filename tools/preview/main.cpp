@@ -56,11 +56,12 @@ ImageInfo linuxImage()
 ProgressInfo writing()
 {
 	ProgressInfo info;
-	info.steps = QStringList {MainWindow::tr("Prepare the drive"), MainWindow::tr("Copy the files"),
-		MainWindow::tr("Customize Windows"), MainWindow::tr("Check the drive")};
-	info.currentStep = 1;
+	info.steps = QStringList {MainWindow::tr("Prepare the drive"), MainWindow::tr("Collect the files on this PC"),
+		MainWindow::tr("Customize Windows"), MainWindow::tr("Write the files to the drive"), MainWindow::tr("Check the drive")};
+	info.currentStep = 3;
 	info.progress = 0.43;
-	info.detail = "sources/install.wim";
+	info.done = 2600 * MB;
+	info.total = 7600 * MB;
 	info.bytesPerSecond = 48 * MB;
 	info.secondsLeft = 132;
 	return info;

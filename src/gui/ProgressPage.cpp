@@ -87,9 +87,11 @@ QString ProgressPage::remainingTime(int seconds) const
 {
 	if (seconds < 0)
 		return {};
-	if (seconds < 90)
-		return tr("about 1 minute left");
-	return tr("about %1 minutes left").arg((seconds + 30) / 60);
+	if (seconds < 60)
+		return tr("%1 s left").arg(seconds);
+	if (seconds < 3600)
+		return tr("%1 min %2 s left").arg(seconds / 60).arg(seconds % 60);
+	return tr("%1 h %2 min left").arg(seconds / 3600).arg(seconds / 60 % 60);
 }
 
 void ProgressPage::setProgress(const ProgressInfo &info)
@@ -108,8 +110,10 @@ void ProgressPage::setProgress(const ProgressInfo &info)
 		step.name->setObjectName(isCurrent ? QStringLiteral("strong") : i < info.currentStep ? QString() : QStringLiteral("muted"));
 		step.name->style()->unpolish(step.name);
 		step.name->style()->polish(step.name);
-		step.detail->setText(isCurrent ? info.detail : QString());
-		step.detail->setVisible(isCurrent && !info.detail.isEmpty());
+		const auto detail = !isCurrent ? QString() : info.total == 0 ? info.detail :
+			tr("%1 of %2").arg(humanSize(info.done), humanSize(info.total));
+		step.detail->setText(detail);
+		step.detail->setVisible(!detail.isEmpty());
 	}
 	mPercent->setText(tr("%1%").arg(int(info.progress * 100)));
 	QStringList speed;

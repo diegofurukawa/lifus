@@ -259,6 +259,17 @@ Mount Mount::ntfs(Reporter &reporter, const QString &source, const QString &fold
 
 LoopDevice::LoopDevice(int file)
 {
+	attach(file, LO_FLAGS_READ_ONLY, 0);
+}
+
+LoopDevice::LoopDevice(int file, quint32 sectorSize)
+{
+	attach(file, 0, sectorSize);
+}
+
+void LoopDevice::attach(int file, quint32 flags, quint32 sectorSize)
+{
+	const auto access = flags & LO_FLAGS_READ_ONLY ? O_RDONLY : O_RDWR;
 	const Descriptor control(::open("/dev/loop-control", O_RDWR | O_CLOEXEC));
 	if (!control.isValid())
 		throw makeError("mount", QStringLiteral("Cannot open /dev/loop-control: ") + reason());
@@ -268,12 +279,13 @@ LoopDevice::LoopDevice(int file)
 			break;
 		mPath = QStringLiteral("/dev/loop%1").arg(number);
 		// Without udev the kernel may need a moment to create the node.
-		for (auto wait = 0; wait < 20 && access(mPath.toLatin1().constData(), F_OK) != 0; ++wait)
+		for (auto wait = 0; wait < 20 && ::access(mPath.toLatin1().constData(), F_OK) != 0; ++wait)
 			QThread::msleep(50);
-		mDevice.reset(::open(mPath.toLatin1().constData(), O_RDONLY | O_CLOEXEC));
+		mDevice.reset(::open(mPath.toLatin1().constData(), access | O_CLOEXEC));
 		loop_config config = {};
 		config.fd = __u32(file);
-		config.info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR;
+		config.block_size = sectorSize;
+		config.info.lo_flags = flags | LO_FLAGS_AUTOCLEAR;
 		if (mDevice.isValid() && ioctl(mDevice.get(), LOOP_CONFIGURE, &config) == 0)
 			return;
 		if (errno != EBUSY)

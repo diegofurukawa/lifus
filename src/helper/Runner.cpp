@@ -4,8 +4,10 @@
 #include "core/BootConfig.h"
 #include "core/Devices.h"
 #include "core/Format.h"
+#include "core/Paths.h"
 #include "helper/Boot.h"
 #include "helper/Raw.h"
+#include "helper/Stage.h"
 #include "helper/Windows.h"
 
 #include <QFile>
@@ -84,18 +86,21 @@ private:
 		if (raw)
 			steps.append({QStringLiteral("write"), imageSize});
 		else if (toGo)
-			steps += {{QStringLiteral("copy"), imageSize * 2}, {QStringLiteral("boot"), imageSize * 0.02}};
+			steps += {{QStringLiteral("collect"), imageSize * 0.3}, {QStringLiteral("boot"), imageSize * 0.02}, {QStringLiteral("copy"), imageSize * 2}};
 		else if (kind == SourceKind::Format)
 			steps.append({QStringLiteral("format"), imageSize});
-		else
-			steps.append({QStringLiteral("copy"), imageSize});
+		else if (kind != SourceKind::FreeDos)
+			steps.append({QStringLiteral("collect"), imageSize * 0.1});
 		if (kind == SourceKind::Windows && !toGo && (mJob.options.windows.bypassRequirements || !mJob.unattend.isEmpty()))
-			steps.append({QStringLiteral("customize"), imageSize * 0.1});
+			steps.append({QStringLiteral("customize"), imageSize * 0.05});
 		if (kind == SourceKind::Linux && !raw)
 			steps.append({QStringLiteral("boot"), imageSize * 0.03});
+		if (!raw && !toGo && kind != SourceKind::Format)
+			steps.append({QStringLiteral("copy"), imageSize});
 		if (verify)
 			steps.append({QStringLiteral("verify"), imageSize * 0.4});
 		mReporter.setSteps(steps);
+		mSteps = steps;
 		mReporter.begin(QStringLiteral("prepare"));
 
 		Target target(mJob, mReporter, holding);
@@ -138,7 +143,8 @@ private:
 		return Mount(partition, folder, "vfat", MS_NOATIME | (readOnly ? MS_RDONLY : 0), "utf8=1,shortname=mixed,umask=022");
 	}
 
-	void format(const QString &partition, FileSystem fileSystem, const QString &label, quint32 clusterSize, quint32 sectorSize, quint64 start)
+	void format(const QString &partition, FileSystem fileSystem, const QString &label, quint32 clusterSize, quint32 sectorSize, quint64 start,
+		quint64 size = 0)
 	{
 		const auto name = volumeLabel(label, fileSystem);
 		QStringList arguments;
@@ -182,7 +188,51 @@ private:
 			break;
 		}
 		}
-		mTool.run(tool, arguments << partition);
+		arguments << partition;
+		if (size > 0 && fileSystem == FileSystem::Ntfs)
+			arguments << QString::number(size / sectorSize);
+		mTool.run(tool, arguments);
+	}
+
+	// ntfs-3g leaves gaps between the files as long as there is room. In a file system that has just the size of the data
+	// they stay close together, so the drive is written in one go. It grows to the whole partition later.
+	// Returns 0 if the file system gets its full size right away.
+	static quint64 compactSize(quint64 dataSize, quint64 partitionSize)
+	{
+		const auto size = dataSize / Alignment * Alignment;
+		if (size > partitionSize / 10 * 9 || findTool(QStringLiteral("ntfsresize")).isEmpty() || findTool(QStringLiteral("ntfsfix")).isEmpty())
+			return 0;
+		return size;
+	}
+
+	void growNtfs(const QString &partition)
+	{
+		// Named twice, it does not ask.
+		mTool.run(QStringLiteral("ntfsresize"), {QStringLiteral("--force"), QStringLiteral("--force"), QStringLiteral("--no-progress-bar"), partition});
+		// Windows would check the drive at the first start otherwise.
+		mTool.run(QStringLiteral("ntfsfix"), {QStringLiteral("--clear-dirty"), partition});
+	}
+
+	// Prepares a place for the files on this PC. Without one, collecting and copying are the same step.
+	std::unique_ptr<Stage> createStage(const Target &target, quint64 partitionSize, quint64 dataSize)
+	{
+		auto stage = Stage::create(mReporter, partitionSize, dataSize, target.sectorSize());
+		if (stage)
+			return stage;
+		double weight = 0;
+		QVector<JobStep> steps;
+		for (const auto &step : qAsConst(mSteps)) {
+			if (step.id == QLatin1String("copy"))
+				weight = step.weight;
+			else
+				steps.append(step);
+		}
+		for (auto &step : steps) {
+			if (step.id == QLatin1String("collect"))
+				step = {QStringLiteral("copy"), weight};
+		}
+		mReporter.setSteps(steps);
+		return nullptr;
 	}
 
 	void writeFiles(Target &target, bool verify)
@@ -212,8 +262,11 @@ private:
 			partitions.append({Type::Linux, start + mainSize, persistence, QStringLiteral("Persistence")});
 		target.createPartitions(options.scheme, partitions);
 		mReporter.checkCancelled();
-		const auto partition = target.partition(1);
-		format(partition, options.fileSystem, options.label, options.clusterSize, target.sectorSize(), start);
+		// FreeDOS is small enough to go straight to the drive.
+		const auto stage = isFormat || kind == SourceKind::FreeDos ? nullptr : createStage(target, mainSize, mJob.image.size);
+		const auto partition = stage ? stage->path() : target.partition(1);
+		const auto compact = stage && options.fileSystem == FileSystem::Ntfs ? compactSize(mJob.image.size + mJob.image.size / 50 + 512 * MiB, mainSize) : 0;
+		format(partition, options.fileSystem, options.label, options.clusterSize, target.sectorSize(), start, compact);
 		if (needsUefiNtfs)
 			writeUefiNtfs(target, start + mainSize);
 		if (isMbr && !isFormat)
@@ -224,10 +277,10 @@ private:
 		}
 
 		WorkFolder folder;
-		FileCopier files(mReporter, partition);
+		FileCopier files(mReporter, partition, bool(stage));
 		const auto targetFolder = folder.create(QStringLiteral("drive"));
 		auto drive = mountTarget(partition, options.fileSystem, targetFolder, false);
-		mReporter.begin(QStringLiteral("copy"));
+		mReporter.begin(stage ? QStringLiteral("collect") : QStringLiteral("copy"));
 		if (kind == SourceKind::FreeDos) {
 			writeFreeDos(mJob, drive.path(), files);
 		} else {
@@ -236,7 +289,7 @@ private:
 			files.scan(image.path());
 			if (files.size() > mainSize)
 				throw makeError("too-large", QStringLiteral("The files need more space than the partition has"));
-			files.copy(drive.path());
+			files.copy(drive.path(), compact > 0);
 			image.unmount();
 		}
 		if (kind == SourceKind::Windows && (options.windows.bypassRequirements || !mJob.unattend.isEmpty())) {
@@ -250,6 +303,14 @@ private:
 				createPersistence(mJob, target.partition(2), folder, mReporter);
 		}
 		drive.unmount();
+		if (stage) {
+			if (compact > 0)
+				growNtfs(partition);
+			mReporter.begin(QStringLiteral("copy"));
+			stage->write(target, start, verify, mReporter);
+			target.dropCache(target.partition(1));
+			return;
+		}
 		target.dropCache(partition);
 		if (!verify)
 			return;
@@ -271,23 +332,40 @@ private:
 			{Type::Reserved, start + EfiSize, ReservedSize, QStringLiteral("Microsoft Reserved Partition")},
 			{Type::Data, windowsStart, end - windowsStart, QStringLiteral("Windows")}});
 		format(target.partition(1), FileSystem::Fat32, {}, 0, target.sectorSize(), start);
-		format(target.partition(3), FileSystem::Ntfs, mJob.options.label, mJob.options.clusterSize, target.sectorSize(), windowsStart);
+		quint64 unpacked = 0;
+		for (const auto &edition : mJob.image.windowsEditions) {
+			if (edition.index == mJob.options.windows.editionIndex)
+				unpacked = edition.size;
+		}
+		// The size is only missing in a damaged list of editions.
+		const auto stage = createStage(target, end - windowsStart, unpacked > 0 ? unpacked : mJob.image.size * 4);
+		const auto partition = stage ? stage->path() : target.partition(3);
+		// Windows has many small files, which need more room than their size.
+		const auto compact = stage && unpacked > 0 ? compactSize(unpacked + unpacked / 5 + 1024 * MiB, end - windowsStart) : 0;
+		format(partition, FileSystem::Ntfs, mJob.options.label, mJob.options.clusterSize, target.sectorSize(), windowsStart, compact);
 
 		WorkFolder folder;
 		{
 			std::unique_ptr<LoopDevice> device;
 			auto image = mountImage(folder, device, true);
-			mReporter.begin(QStringLiteral("copy"));
+			mReporter.begin(stage ? QStringLiteral("collect") : QStringLiteral("copy"));
 			applyWindows(image.path() + QLatin1Char('/') + mJob.image.windowsInstallFile, mJob.options.windows.editionIndex,
-				target.partition(3), mReporter);
+				partition, mReporter);
 			image.unmount();
 		}
 		mReporter.begin(QStringLiteral("boot"));
-		auto windows = Mount::ntfs(mReporter, target.partition(3), folder.create(QStringLiteral("drive")), false);
+		auto windows = Mount::ntfs(mReporter, partition, folder.create(QStringLiteral("drive")), false);
 		auto efi = mountTarget(target.partition(1), FileSystem::Fat32, folder.create(QStringLiteral("efi")), false);
 		makeBootable(mJob, target, windows.path(), efi.path(), mReporter);
 		efi.unmount();
 		windows.unmount();
+		if (stage) {
+			if (compact > 0)
+				growNtfs(partition);
+			mReporter.begin(QStringLiteral("copy"));
+			stage->write(target, windowsStart, false, mReporter);
+			target.dropCache(target.partition(3));
+		}
 		target.sync();
 	}
 
@@ -295,6 +373,7 @@ private:
 	Reporter &mReporter;
 	Tool mTool;
 	Descriptor mImage;
+	QVector<JobStep> mSteps;
 };
 
 } // namespace

@@ -51,6 +51,7 @@ add_executable(lifus-helper
 	src/helper/Registry.cpp
 	src/helper/Reporter.cpp
 	src/helper/Runner.cpp
+	src/helper/Stage.cpp
 	src/helper/System.cpp
 	src/helper/Target.cpp
 	src/helper/Windows.cpp

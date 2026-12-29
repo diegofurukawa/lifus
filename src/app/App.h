@@ -46,6 +46,7 @@ private:
 	void saveDrive();
 	void run(const Job &job);
 	bool confirmCancel();
+	void cancel();
 	void showProgress(const HelperProgress &progress);
 	void finished(const HelperError &error);
 	void eject();

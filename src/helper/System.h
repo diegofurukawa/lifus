@@ -90,14 +90,19 @@ private:
 	QByteArray mPath;
 };
 
-// Shows a file as a read only block device.
+// Shows a file as a block device.
 class LoopDevice
 {
 public:
+	// Read only.
 	explicit LoopDevice(int file);
+	// Can be written to and has sectors of this size.
+	LoopDevice(int file, quint32 sectorSize);
 	QString path() const { return mPath; }
 
 private:
+	void attach(int file, quint32 flags, quint32 sectorSize);
+
 	Descriptor mDevice;
 	QString mPath;
 };

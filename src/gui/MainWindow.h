@@ -38,6 +38,8 @@ public:
 	DeviceInfo selectedDevice() const;
 	const ImageInfo &image() const { return mImage; }
 	void setProgress(const ProgressInfo &info);
+	// After the user cancelled, until the result is there.
+	void showStopping();
 	void showResult(const ResultInfo &result);
 
 	OptionsCard *options() const { return mOptionsCard; }

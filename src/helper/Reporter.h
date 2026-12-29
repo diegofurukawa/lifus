@@ -36,7 +36,8 @@ public:
 	void setSteps(const QVector<JobStep> &steps);
 	void begin(const QString &id);
 	// The part of the current step that is done, from 0 to 1.
-	void progress(double fraction, const QString &detail = {});
+	// The bytes are shown if they are known.
+	void progress(double fraction, const QString &detail = {}, quint64 done = 0, quint64 total = 0);
 	void addBytes(quint64 bytes) { mBytes += bytes; }
 	void log(const QString &text);
 	void fail(const JobError &error);

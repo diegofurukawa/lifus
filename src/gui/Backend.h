@@ -6,9 +6,11 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
+#include <QPair>
 #include <QProcess>
 #include <QStringList>
 #include <QTimer>
+#include <QVector>
 
 namespace lifus {
 
@@ -51,6 +53,9 @@ struct HelperProgress
 	QString detail;
 	quint64 speed = 0;
 	int secondsLeft = -1;
+	// Of the current step, 0 if unknown.
+	quint64 done = 0;
+	quint64 total = 0;
 };
 
 struct HelperError
@@ -80,7 +85,7 @@ signals:
 private:
 	void readReports();
 	void ended();
-	int estimate(qreal value);
+	int estimate(int step, qreal value);
 
 	QProcess mProcess;
 	QByteArray mBuffer;
@@ -91,9 +96,9 @@ private:
 	bool mDone = false;
 	bool mCancelled = false;
 	QElapsedTimer mClock;
-	qreal mRate = 0;
-	qreal mLastValue = 0;
-	qint64 mLastTime = 0;
+	// The recent progress of the current step.
+	QVector<QPair<qint64, qreal>> mHistory;
+	int mStep = -1;
 };
 
 } // namespace lifus

@@ -66,7 +66,7 @@ void Reporter::begin(const QString &id)
 	progress(0);
 }
 
-void Reporter::progress(double fraction, const QString &detail)
+void Reporter::progress(double fraction, const QString &detail, quint64 done, quint64 total)
 {
 	if (mSinceReport.isValid() && mSinceReport.elapsed() < 150)
 		return;
@@ -76,16 +76,17 @@ void Reporter::progress(double fraction, const QString &detail)
 		mSpeed = mSpeed == 0 ? speed : mSpeed * 0.7 + speed * 0.3;
 		mBytesAtSpeed = mBytes;
 	}
-	double done = 0;
+	double finished = 0;
 	double all = 0;
 	for (auto i = 0; i < mSteps.size(); ++i) {
 		all += mSteps[i].weight;
 		if (i < mCurrent)
-			done += mSteps[i].weight;
+			finished += mSteps[i].weight;
 		else if (i == mCurrent)
-			done += mSteps[i].weight * qBound(0.0, fraction, 1.0);
+			finished += mSteps[i].weight * qBound(0.0, fraction, 1.0);
 	}
-	send({{"event", "progress"}, {"step", mCurrent}, {"value", all > 0 ? done / all : 0}, {"detail", detail}, {"speed", mSpeed}});
+	send({{"event", "progress"}, {"step", mCurrent}, {"value", all > 0 ? finished / all : 0}, {"detail", detail}, {"speed", mSpeed},
+		{"done", double(done)}, {"total", double(total)}});
 }
 
 void Reporter::log(const QString &text)

@@ -8,9 +8,24 @@ mount -t 9p -o trans=virtio,version=9p2000.L,msize=1048576,access=any work /resu
 /lib/systemd/systemd-udevd --daemon
 udevadm trigger; udevadm settle
 modprobe -a usb-storage uas loop fuse ntfs3 udf isofs vfat nls_utf8 nls_iso8859-1 exfat 2>/dev/null
+if [ "$(cat /sys/block/vdb/size)" -gt 0 ]; then mkfs.ext4 -q /dev/vdb && mount /dev/vdb /var/tmp; else mount -t tmpfs tmpfs /var/tmp; fi
 drives=$(cat /results/drives)
-for i in $(seq 50); do [ "$(ls -d /sys/block/sd* 2>/dev/null | wc -l)" -ge "$drives" ] && break; sleep 0.2; done
-udevadm settle
+# The kernel looks at the drives at the same time, so their names may be mixed up.
+ordered() {
+	local number=0 letter
+	for letter in a b c d e f; do
+		[ $number -lt "$drives" ] || return 0
+		udevadm info -q property -n /dev/sd$letter 2>/dev/null | grep -q "^ID_SERIAL_SHORT=TEST$number\$" || return 1
+		number=$((number + 1))
+	done
+}
+for try in $(seq 20); do
+	for i in $(seq 50); do [ "$(ls -d /sys/block/sd* 2>/dev/null | wc -l)" -ge "$drives" ] && break; sleep 0.2; done
+	udevadm settle
+	ordered && break
+	modprobe -r uas usb-storage; modprobe usb-storage
+done
+ordered || echo "FAIL the drives have the wrong names" > /results/order.txt
 export LC_ALL=C.UTF-8 PATH=/src/build/dev:$PATH PKEXEC_UID=1000 HOME=/root
 
 # Starts a job and leaves it running. Usage: start <arguments of lifus-job>. Closing descriptor 9 cancels it.

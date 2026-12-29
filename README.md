@@ -83,6 +83,9 @@ Não há atualização automática. Baixe a versão nova e instale por cima, ou 
 - **FreeDOS** só inicia em PCs com BIOS ou com CSM ativado.
 - **O download do Windows** depende da página da Microsoft, que às vezes recusa pedidos. Nesse caso, o LiFus abre a página oficial
   no navegador.
+- **Espaço temporário:** ao copiar os arquivos de uma ISO, o LiFus primeiro os reúne em `/var/tmp`, porque o pendrive grava muito
+  mais rápido em sequência. O espaço usado é o tamanho da ISO, ou cerca de 15 GB no Windows To Go, mais 2 GB de folga, e é
+  liberado no fim. Sem esse espaço, ele grava direto no pendrive, mais devagar.
 - **Pop!_OS e Proxmox** só iniciam por cópia exata, e o programa já escolhe esse modo.
 
 ## O que foi testado
@@ -100,6 +103,8 @@ Em máquinas virtuais, com pendrives virtuais:
 | Debian 13.7 (netinst) | O menu do instalador abre em BIOS e com Secure Boot |
 | GParted Live 1.8.1 | Inicia em BIOS e com Secure Boot |
 | Clonezilla Live 3.3.5 | Inicia em BIOS |
+| WinPE 11 Sergei Strelec 2026.11.25 | Chega à área de trabalho em BIOS e com Secure Boot |
+| Ventoy LiveCD 1.1.19 | Inicia em BIOS e UEFI |
 | FreeDOS, com teclado brasileiro | Inicia em BIOS |
 
 O `.deb` foi instalado no Ubuntu 22.04 e 24.04 e no Debian 12 e 13. O AppImage foi aberto no Ubuntu 22.04 e no Fedora 45.

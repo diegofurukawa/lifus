@@ -134,8 +134,8 @@ void Helper::run(const Job &job)
 	mSteps.clear();
 	mResult = {};
 	mStarted = mDone = mCancelled = false;
-	mRate = mLastValue = 0;
-	mLastTime = 0;
+	mHistory.clear();
+	mStep = -1;
 
 	// Root cannot look into a running AppImage, so the AppImage itself is started again.
 	QStringList arguments;
@@ -157,17 +157,26 @@ void Helper::cancel()
 	mProcess.closeWriteChannel();
 }
 
-int Helper::estimate(qreal value)
+int Helper::estimate(int step, qreal value)
 {
-	const auto now = mClock.elapsed();
-	if (now - mLastTime >= 1000 && value > mLastValue) {
-		const auto rate = (value - mLastValue) / qreal(now - mLastTime);
-		// Follows changes slowly, so that the remaining time does not jump.
-		mRate = mRate == 0 ? rate : mRate * 0.9 + rate * 0.1;
-		mLastValue = value;
-		mLastTime = now;
+	// The other steps are short and run on the disk of the PC, so they tell nothing about the drive.
+	static const QStringList telling = {QStringLiteral("copy"), QStringLiteral("write"), QStringLiteral("verify"),
+		QStringLiteral("badblocks"), QStringLiteral("save")};
+	const qint64 Window = 20000;
+	const qint64 Least = 3000;
+	if (step != mStep) {
+		mStep = step;
+		mHistory.clear();
 	}
-	return now < 5000 || mRate == 0 ? -1 : int((1 - value) / mRate / 1000);
+	if (!telling.contains(mSteps.value(step)))
+		return -1;
+	const auto now = mClock.elapsed();
+	mHistory.append({now, value});
+	while (mHistory.size() > 2 && now - mHistory[1].first >= Window)
+		mHistory.removeFirst();
+	const auto time = now - mHistory.first().first;
+	const auto moved = value - mHistory.first().second;
+	return time < Least || moved <= 0 ? -1 : int((1 - value) * qreal(time) / moved / 1000);
 }
 
 void Helper::readReports()
@@ -184,7 +193,8 @@ void Helper::readReports()
 				mSteps.append(step.toString());
 		} else if (event == QLatin1String("progress")) {
 			const auto value = report["value"].toDouble();
-			emit progress({mSteps, report["step"].toInt(), value, report["detail"].toString(), quint64(report["speed"].toDouble()), estimate(value)});
+			emit progress({mSteps, report["step"].toInt(), value, report["detail"].toString(), quint64(report["speed"].toDouble()),
+				estimate(report["step"].toInt(), value), quint64(report["done"].toDouble()), quint64(report["total"].toDouble())});
 		} else if (event == QLatin1String("log")) {
 			emit log(report["text"].toString());
 		} else if (event == QLatin1String("error")) {

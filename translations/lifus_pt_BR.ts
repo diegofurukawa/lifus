@@ -47,14 +47,6 @@
             <translation>Gravar a imagem</translation>
         </message>
         <message>
-            <source>Copy Windows</source>
-            <translation>Copiar o Windows</translation>
-        </message>
-        <message>
-            <source>Copy the files</source>
-            <translation>Copiar os arquivos</translation>
-        </message>
-        <message>
             <source>Format the drive</source>
             <translation>Formatar o pendrive</translation>
         </message>
@@ -369,6 +361,22 @@
         <message>
             <source>If it fails again, save the log and report it on the project page.</source>
             <translation>Se falhar de novo, salve o log e relate na página do projeto.</translation>
+        </message>
+        <message>
+            <source>Unpack Windows on this PC</source>
+            <translation>Descompactar o Windows neste PC</translation>
+        </message>
+        <message>
+            <source>Collect the files on this PC</source>
+            <translation>Reunir os arquivos neste PC</translation>
+        </message>
+        <message>
+            <source>Write Windows to the drive</source>
+            <translation>Gravar o Windows no pendrive</translation>
+        </message>
+        <message>
+            <source>Write the files to the drive</source>
+            <translation>Gravar os arquivos no pendrive</translation>
         </message>
     </context>
     <context>
@@ -882,10 +890,6 @@
             <translation>Preparar o pendrive</translation>
         </message>
         <message>
-            <source>Copy the files</source>
-            <translation>Copiar os arquivos</translation>
-        </message>
-        <message>
             <source>Customize Windows</source>
             <translation>Personalizar o Windows</translation>
         </message>
@@ -956,6 +960,18 @@
         <message>
             <source>Choose a drive</source>
             <translation>Escolha um pendrive</translation>
+        </message>
+        <message>
+            <source>Stopping… Do not unplug the drive</source>
+            <translation>Parando… Não desconecte o pendrive</translation>
+        </message>
+        <message>
+            <source>Collect the files on this PC</source>
+            <translation>Reunir os arquivos neste PC</translation>
+        </message>
+        <message>
+            <source>Write the files to the drive</source>
+            <translation>Gravar os arquivos no pendrive</translation>
         </message>
     </context>
     <context>
@@ -1212,20 +1228,28 @@
             <translation>%1, %2 (%3)</translation>
         </message>
         <message>
-            <source>about 1 minute left</source>
-            <translation>falta cerca de 1 minuto</translation>
-        </message>
-        <message>
-            <source>about %1 minutes left</source>
-            <translation>faltam cerca de %1 minutos</translation>
-        </message>
-        <message>
             <source>%1%</source>
             <translation>%1%</translation>
         </message>
         <message>
             <source>%1 per second</source>
             <translation>%1 por segundo</translation>
+        </message>
+        <message>
+            <source>%1 s left</source>
+            <translation>faltam %1 s</translation>
+        </message>
+        <message>
+            <source>%1 min %2 s left</source>
+            <translation>faltam %1 min %2 s</translation>
+        </message>
+        <message>
+            <source>%1 h %2 min left</source>
+            <translation>faltam %1 h %2 min</translation>
+        </message>
+        <message>
+            <source>%1 of %2</source>
+            <translation>%1 de %2</translation>
         </message>
     </context>
     <context>

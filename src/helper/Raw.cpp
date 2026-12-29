@@ -25,6 +25,8 @@ namespace {
 
 const qint64 BlockSize = 4 * qint64(MiB);
 const int BlockCount = 8;
+// Written at once. Small enough to show progress and to stop soon on a drive with 1 MB per second.
+const qint64 WriteSize = qint64(MiB);
 
 struct Block
 {
@@ -135,6 +137,19 @@ void writeFully(int device, const char *data, qint64 size, quint64 offset)
 	}
 }
 
+// Writes a block in steps and tells the progress in between. The function gets the size of each step.
+template<typename Function>
+void writeInSteps(Reporter &reporter, int device, const Block &block, quint64 offset, const Function &written)
+{
+	for (qint64 done = 0; done < block.size; done += WriteSize) {
+		reporter.checkCancelled();
+		const auto size = qMin(WriteSize, block.size - done);
+		writeFully(device, block.data.get() + done, size, offset + quint64(done));
+		reporter.addBytes(quint64(size));
+		written(size);
+	}
+}
+
 // Returns less than the size only at the end of the drive.
 qint64 readFully(int device, char *data, qint64 size, quint64 offset)
 {
@@ -185,10 +200,11 @@ void writeRaw(Target &target, int image, bool verify, Reporter &reporter)
 			reporter.checkCancelled();
 			if (written + quint64(block.size) > target.size())
 				throw makeError("too-large", QStringLiteral("The image is larger than the drive"));
-			writeFully(device.get(), block.data.get(), block.size, written);
-			written += quint64(block.size);
-			reporter.addBytes(quint64(block.size));
-			reporter.progress(double(position) / double(qMax<qint64>(stream.fileSize(), 1)));
+			// The blocks that were read ahead are still in memory, which hardly matters for the bar.
+			writeInSteps(reporter, device.get(), block, written, [&](qint64 size) {
+				written += quint64(size);
+				reporter.progress(double(position) / double(qMax<qint64>(stream.fileSize(), 1)));
+			});
 			source.giveBack(std::move(block));
 		}
 		if (fsync(device.get()) != 0)
@@ -222,6 +238,70 @@ void writeRaw(Target &target, int image, bool verify, Reporter &reporter)
 	if (checked != written || actual.result() != expected.result())
 		throw makeError("verify", QStringLiteral("The drive does not hold what was written"));
 	reporter.log(QStringLiteral("The drive is identical to the image: ") + QString::fromLatin1(actual.result().toHex()));
+}
+
+void writeExtents(Target &target, quint64 offset, int file, const QVector<Extent> &extents, bool verify, Reporter &reporter)
+{
+	// Blocks end where a block of the drive ends, because it always erases whole ones.
+	QVector<Extent> pieces;
+	quint64 total = 0;
+	for (const auto &extent : extents) {
+		for (auto start = extent.start; start < extent.end();) {
+			const auto next = ((offset + start) / quint64(BlockSize) + 1) * quint64(BlockSize) - offset;
+			const auto end = qMin(next, extent.end());
+			pieces.append({start, end - start});
+			start = end;
+		}
+		total += extent.size;
+	}
+	reporter.log(QStringLiteral("Writing %1 bytes in %2 parts").arg(total).arg(extents.size()));
+
+	const auto transfer = [&](int source, quint64 sourceOffset, QCryptographicHash &hash, const std::function<void(const Block &, const Extent &)> &use) {
+		auto next = 0;
+		ReadAhead reader([&](char *data) -> qint64 {
+			if (next == pieces.size())
+				return 0;
+			const auto &piece = pieces[next++];
+			if (readFully(source, data, qint64(piece.size), sourceOffset + piece.start) != qint64(piece.size))
+				throw makeError("drive", QStringLiteral("The data ends at %1").arg(piece.start));
+			hash.addData(data, int(piece.size));
+			return qint64(piece.size);
+		});
+		Block block;
+		for (auto current = 0; reader.take(block); ++current) {
+			reporter.checkCancelled();
+			use(block, pieces[current]);
+			reader.giveBack(std::move(block));
+		}
+	};
+	quint64 done = 0;
+	const auto advance = [&](qint64 size) {
+		done += quint64(size);
+		reporter.progress(double(done) / double(qMax<quint64>(total, 1)), {}, done, total);
+	};
+
+	QCryptographicHash expected(QCryptographicHash::Blake2b_256);
+	{
+		const auto device = target.openExclusive(O_WRONLY | O_DIRECT);
+		transfer(file, 0, expected, [&](const Block &block, const Extent &piece) {
+			writeInSteps(reporter, device.get(), block, offset + piece.start, advance);
+		});
+		if (fsync(device.get()) != 0)
+			throw driveError(QStringLiteral("Write the last data"));
+	}
+	if (!verify)
+		return;
+	reporter.begin(QStringLiteral("verify"));
+	done = 0;
+	const auto device = target.openExclusive(O_RDONLY | O_DIRECT);
+	QCryptographicHash actual(QCryptographicHash::Blake2b_256);
+	transfer(device.get(), offset, actual, [&](const Block &block, const Extent &) {
+		reporter.addBytes(quint64(block.size));
+		advance(block.size);
+	});
+	if (actual.result() != expected.result())
+		throw makeError("verify", QStringLiteral("The drive does not hold what was written"));
+	reporter.log(QStringLiteral("The drive holds what was written"));
 }
 
 void searchBadBlocks(Target &target, int passes, Reporter &reporter)

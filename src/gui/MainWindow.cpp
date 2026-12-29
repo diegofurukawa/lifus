@@ -272,6 +272,12 @@ void MainWindow::setProgress(const ProgressInfo &info)
 	mProgressPage->setProgress(info);
 }
 
+void MainWindow::showStopping()
+{
+	mSecondary->setEnabled(false);
+	mStatus->setText(tr("Stopping… Do not unplug the drive"));
+}
+
 void MainWindow::showResult(const ResultInfo &result)
 {
 	mFailed = !result.success;
@@ -290,6 +296,7 @@ void MainWindow::refresh()
 	const auto page = mPages->currentWidget();
 	mPrimary->setVisible(page != mProgressPage);
 	mSecondary->setVisible(page != mSetupPage);
+	mSecondary->setEnabled(true);
 	mStatus->setText({});
 	if (page == mProgressPage) {
 		mStatus->setText(tr("Do not unplug the drive"));

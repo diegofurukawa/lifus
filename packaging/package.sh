@@ -21,7 +21,7 @@ DESTDIR="$appDir" cmake --install "$build" --strip
 # The .deb gets these programs from the system. The AppImage cannot rely on them.
 tools="$appDir/usr/lib/lifus/tools"
 mkdir -p "$tools"
-for tool in lsblk sfdisk mkfs.fat mkfs.exfat mkfs.ext4 mkntfs ntfs-3g; do
+for tool in lsblk sfdisk mkfs.fat mkfs.exfat mkfs.ext4 mkntfs ntfs-3g ntfsresize ntfsfix; do
 	cp -L "$(PATH=/usr/sbin:/usr/bin:/sbin:/bin command -v "$tool")" "$tools/$tool"
 done
 

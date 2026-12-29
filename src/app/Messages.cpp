@@ -28,8 +28,10 @@ QString Messages::step(const QString &id, const Job &job)
 		return tr("Search for bad blocks");
 	if (id == QLatin1String("write"))
 		return tr("Write the image");
+	if (id == QLatin1String("collect"))
+		return job.options.mode == WriteMode::WindowsToGo ? tr("Unpack Windows on this PC") : tr("Collect the files on this PC");
 	if (id == QLatin1String("copy"))
-		return job.options.mode == WriteMode::WindowsToGo ? tr("Copy Windows") : tr("Copy the files");
+		return job.options.mode == WriteMode::WindowsToGo ? tr("Write Windows to the drive") : tr("Write the files to the drive");
 	if (id == QLatin1String("format"))
 		return tr("Format the drive");
 	if (id == QLatin1String("customize"))

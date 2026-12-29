@@ -14,12 +14,14 @@ namespace lifus {
 class FileCopier
 {
 public:
-	FileCopier(Reporter &reporter, const QString &partition);
+	// A staged partition is on the disk of the PC, so there is no need to wait for the data.
+	FileCopier(Reporter &reporter, const QString &partition, bool isStaged);
 
 	// Finds everything below a folder. Paths that the filter refuses are left out.
 	void scan(const QString &from, const std::function<bool(const QByteArray &)> &filter = {});
 	quint64 size() const { return mSize; }
-	void copy(const QString &to);
+	// Large files stay in one piece on a tight file system if they come first.
+	void copy(const QString &to, bool largestFirst = false);
 	// Copies a tree right away, e.g. the files of an EFI image. Existing files are kept unless they are too small to be real.
 	void copyTree(const QString &from, const QString &to);
 
@@ -44,6 +46,7 @@ private:
 
 	Reporter &mReporter;
 	QString mPartition;
+	bool mIsStaged;
 	QByteArray mFrom;
 	QVector<Entry> mEntries;
 	QHash<QByteArray, QByteArray> mHashes;
@@ -51,6 +54,7 @@ private:
 	quint64 mSize = 0;
 	quint64 mDone = 0;
 	quint64 mUnflushed = 0;
+	quint64 mFlushEvery;
 	AlignedBuffer mBuffer;
 };
 

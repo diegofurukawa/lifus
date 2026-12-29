@@ -58,7 +58,7 @@ wimlib_progress_status onProgress(wimlib_progress_msg message, wimlib_progress_i
 	if (total > 0) {
 		progress.reporter.addBytes(done - qMin(done, progress.done));
 		progress.done = done;
-		progress.reporter.progress(double(done) / double(total) * 0.97);
+		progress.reporter.progress(double(done) / double(total) * 0.97, {}, done, total);
 		// Keeps the progress honest, because the data first goes to the memory of the PC.
 		if (progress.partition >= 0 && done - progress.flushed > 128 * 1024 * 1024) {
 			progress.flushed = done;

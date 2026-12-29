@@ -11,5 +11,6 @@ Primeira versão.
 - ISOs Linux por cópia de arquivos, com persistência opcional, ou por cópia exata, inclusive de imagens compactadas.
 - Download do Windows 10 e 11 direto da Microsoft.
 - Formatação em FAT32, NTFS, exFAT e ext4, e pendrive com FreeDOS.
+- Gravação em sequência, rápida também em pendrives simples, com velocidade, tempo restante e cancelamento imediato.
 - Cópia do pendrive para um arquivo, checksums, busca por blocos ruins e detecção de capacidade falsa.
 - Pacotes `.deb` e AppImage, em português e inglês, com temas claro e escuro.

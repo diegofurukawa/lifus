@@ -4,6 +4,7 @@
 #include "core/Format.h"
 
 #include <QCryptographicHash>
+#include <QElapsedTimer>
 #include <QFile>
 
 #include <algorithm>
@@ -19,8 +20,11 @@ namespace lifus {
 namespace {
 
 const size_t CopyBlock = 1024 * 1024;
-// Data waiting in memory is limited, so that the progress shows what really is on the drive.
-const quint64 FlushEvery = 64 * MiB;
+// Data waiting in memory is limited, so that the progress shows what really is on the drive
+// and cancelling does not take long. The limit follows the speed of the drive.
+const quint64 LeastFlush = 8 * MiB;
+const quint64 MostFlush = 128 * MiB;
+const qint64 FlushTime = 3000;
 const int MaxDepth = 64;
 
 } // namespace
@@ -52,9 +56,11 @@ void writeFile(const QString &path, const QByteArray &data)
 		throw makeError("drive", QStringLiteral("Write %1: %2").arg(path, file.errorString()));
 }
 
-FileCopier::FileCopier(Reporter &reporter, const QString &partition) :
+FileCopier::FileCopier(Reporter &reporter, const QString &partition, bool isStaged) :
 	mReporter(reporter),
 	mPartition(partition),
+	mIsStaged(isStaged),
+	mFlushEvery(LeastFlush),
 	mBuffer(makeBuffer(CopyBlock))
 {
 }
@@ -113,8 +119,13 @@ void FileCopier::scanFolder(const QByteArray &root, const QByteArray &folder, co
 	}
 }
 
-void FileCopier::copy(const QString &to)
+void FileCopier::copy(const QString &to, bool largestFirst)
 {
+	if (largestFirst) {
+		std::stable_sort(mEntries.begin(), mEntries.end(), [](const Entry &a, const Entry &b) {
+			return a.isFolder != b.isFolder ? a.isFolder : a.size > b.size;
+		});
+	}
 	const auto root = to.toLocal8Bit();
 	mDone = 0;
 	mUnflushed = 0;
@@ -186,13 +197,16 @@ void FileCopier::copyFile(const QByteArray &from, const QByteArray &root, const 
 		size += quint64(count);
 		mDone += quint64(count);
 		mUnflushed += quint64(count);
-		if (mUnflushed >= FlushEvery) {
+		if (!mIsStaged && mUnflushed >= mFlushEvery) {
+			QElapsedTimer time;
+			time.start();
 			if (fdatasync(output.get()) != 0)
 				throw driveError(QStringLiteral("Write ") + name);
 			flush(root);
+			mFlushEvery = qBound(LeastFlush, time.elapsed() < FlushTime / 2 ? mFlushEvery * 2 : time.elapsed() > FlushTime * 2 ? mFlushEvery / 2 : mFlushEvery, MostFlush);
 		}
 		mReporter.addBytes(quint64(count));
-		mReporter.progress(double(mDone) / double(qMax<quint64>(mSize, 1)), name);
+		mReporter.progress(double(mDone) / double(qMax<quint64>(mSize, 1)), name, mDone, mSize);
 	}
 	mHashes.insert(path, hash.result());
 	mSizes.insert(path, size);

@@ -134,7 +134,7 @@ void App::createWindow()
 	connect(window, &MainWindow::startRequested, this, &App::write);
 	connect(window, &MainWindow::cancelRequested, this, [this] {
 		if (confirmCancel())
-			mHelper.cancel();
+			cancel();
 	});
 	connect(window, &MainWindow::ejectRequested, this, &App::eject);
 	connect(window, &MainWindow::saveDriveRequested, this, &App::saveDrive);
@@ -312,7 +312,7 @@ void App::showProgress(const HelperProgress &progress)
 	for (const auto &step : progress.steps)
 		names.append(stepName(step, mJob));
 	mPercent = int(progress.value * 100);
-	mWindow->setProgress({names, progress.step, progress.value, progress.detail, progress.speed, progress.secondsLeft});
+	mWindow->setProgress({names, progress.step, progress.value, progress.detail, progress.speed, progress.secondsLeft, progress.done, progress.total});
 }
 
 void App::finished(const HelperError &error)
@@ -326,6 +326,12 @@ void App::finished(const HelperError &error)
 	else
 		mWindow->showResult(error.code.isEmpty() ? successMessage(mJob) : errorMessage(mJob, error, mPercent));
 	QApplication::alert(mWindow.get());
+}
+
+void App::cancel()
+{
+	mWindow->showStopping();
+	mHelper.cancel();
 }
 
 bool App::confirmCancel()
@@ -378,7 +384,7 @@ bool App::eventFilter(QObject *watched, QEvent *event)
 			event->ignore();
 			return true;
 		}
-		mHelper.cancel();
+		cancel();
 	}
 	return QObject::eventFilter(watched, event);
 }

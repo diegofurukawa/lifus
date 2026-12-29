@@ -22,6 +22,9 @@ struct ProgressInfo
 	QString detail;
 	quint64 bytesPerSecond = 0;
 	int secondsLeft = -1;
+	// Of the current step, 0 if unknown.
+	quint64 done = 0;
+	quint64 total = 0;
 };
 
 class ProgressPage : public QWidget
