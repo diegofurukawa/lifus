@@ -1,0 +1,26 @@
+<RCC>
+	<qresource prefix="/">
+		<file>lifus.svg</file>
+		<file>fonts/Inter-Regular.otf</file>
+		<file>fonts/Inter-Medium.otf</file>
+		<file>fonts/Inter-SemiBold.otf</file>
+		<file>icons/alert.svg</file>
+		<file>icons/check.svg</file>
+		<file>icons/chevron-right.svg</file>
+		<file>icons/combo-arrow-dark.svg</file>
+		<file>icons/combo-arrow-light.svg</file>
+		<file>icons/cross.svg</file>
+		<file>icons/disc.svg</file>
+		<file>icons/disclosure-closed.svg</file>
+		<file>icons/disclosure-open.svg</file>
+		<file>icons/erase.svg</file>
+		<file>icons/file.svg</file>
+		<file>icons/log.svg</file>
+		<file>icons/menu.svg</file>
+		<file>icons/pending.svg</file>
+		<file>icons/terminal.svg</file>
+		<file>icons/theme.svg</file>
+		<file>icons/usb.svg</file>
+		<file>icons/windows.svg</file>
+	</qresource>
+</RCC>

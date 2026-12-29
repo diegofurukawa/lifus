@@ -1,0 +1,32 @@
+<RCC>
+  <qresource prefix="/boot">
+    <file>uefi-ntfs.img</file>
+    <file>freedos/KERNEL.SYS</file>
+    <file>freedos/KEYBOARD.SYS</file>
+    <file>freedos/KEYBRD2.SYS</file>
+    <file>freedos/KEYBRD3.SYS</file>
+    <file>freedos/KEYBRD4.SYS</file>
+    <file>freedos/COMMAND.COM</file>
+    <file>freedos/MODE.COM</file>
+    <file>freedos/DISPLAY.EXE</file>
+    <file>freedos/KEYB.EXE</file>
+    <file>freedos/EGA10.CPX</file>
+    <file>freedos/EGA11.CPX</file>
+    <file>freedos/EGA12.CPX</file>
+    <file>freedos/EGA13.CPX</file>
+    <file>freedos/EGA14.CPX</file>
+    <file>freedos/EGA15.CPX</file>
+    <file>freedos/EGA16.CPX</file>
+    <file>freedos/EGA17.CPX</file>
+    <file>freedos/EGA18.CPX</file>
+    <file>freedos/EGA2.CPX</file>
+    <file>freedos/EGA3.CPX</file>
+    <file>freedos/EGA4.CPX</file>
+    <file>freedos/EGA5.CPX</file>
+    <file>freedos/EGA6.CPX</file>
+    <file>freedos/EGA7.CPX</file>
+    <file>freedos/EGA8.CPX</file>
+    <file>freedos/EGA9.CPX</file>
+    <file>freedos/EGA.CPX</file>
+  </qresource>
+</RCC>

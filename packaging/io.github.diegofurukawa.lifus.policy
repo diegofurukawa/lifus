@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+	"http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+	<vendor>LiFus</vendor>
+	<vendor_url>https://github.com/diegofurukawa/lifus</vendor_url>
+	<icon_name>lifus</icon_name>
+	<action id="io.github.diegofurukawa.lifus.helper">
+		<description>Read and write USB drives</description>
+		<description xml:lang="pt_BR">Ler e gravar pendrives</description>
+		<message>Authentication is required so that LiFus can access the USB drive you chose</message>
+		<message xml:lang="pt_BR">Autentique-se para o LiFus acessar o pendrive que você escolheu</message>
+		<defaults>
+			<allow_any>auth_admin</allow_any>
+			<allow_inactive>auth_admin</allow_inactive>
+			<allow_active>auth_admin</allow_active>
+		</defaults>
+		<annotate key="org.freedesktop.policykit.exec.path">/usr/lib/lifus/lifus-helper</annotate>
+	</action>
+</policyconfig>

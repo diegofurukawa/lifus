@@ -1,0 +1,324 @@
+{
+ "blockdevices": [
+  {
+   "name": "sda",
+   "path": "/dev/sda",
+   "type": "disk",
+   "size": 500107862016,
+   "rm": false,
+   "ro": false,
+   "tran": "usb",
+   "vendor": "WDC WD50",
+   "model": "WDC WD5000LPCX-24C6HT0",
+   "serial": "SERIAL001",
+   "label": null,
+   "fstype": null,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "sda1",
+     "path": "/dev/sda1",
+     "type": "part",
+     "size": 500106788864,
+     "rm": false,
+     "ro": false,
+     "tran": null,
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": "VOLUME_0",
+     "fstype": "ntfs",
+     "mountpoints": [
+      "/media/user/VOLUME_0"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sdb",
+   "path": "/dev/sdb",
+   "type": "disk",
+   "size": 1000204886016,
+   "rm": false,
+   "ro": false,
+   "tran": "usb",
+   "vendor": "TOSHIBA ",
+   "model": "TOSHIBA MQ01ABD100",
+   "serial": "SERIAL002",
+   "label": null,
+   "fstype": null,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "sdb1",
+     "path": "/dev/sdb1",
+     "type": "part",
+     "size": 1000203091968,
+     "rm": false,
+     "ro": false,
+     "tran": null,
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": "VOLUME_1",
+     "fstype": "ntfs",
+     "mountpoints": [
+      "/media/user/VOLUME_1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sdc",
+   "path": "/dev/sdc",
+   "type": "disk",
+   "size": 1000204886016,
+   "rm": false,
+   "ro": false,
+   "tran": "usb",
+   "vendor": "ST1000NM",
+   "model": "ST1000NM0033-9ZM173",
+   "serial": "SERIAL003",
+   "label": null,
+   "fstype": null,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "sdc1",
+     "path": "/dev/sdc1",
+     "type": "part",
+     "size": 1000203091968,
+     "rm": false,
+     "ro": false,
+     "tran": null,
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": "VOLUME_2",
+     "fstype": "ntfs",
+     "mountpoints": [
+      "/media/user/VOLUME_2"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sdd",
+   "path": "/dev/sdd",
+   "type": "disk",
+   "size": 1000204886016,
+   "rm": false,
+   "ro": false,
+   "tran": "usb",
+   "vendor": "ST1000NM",
+   "model": "ST1000NM0033-9ZM173",
+   "serial": "SERIAL004",
+   "label": null,
+   "fstype": null,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "sdd1",
+     "path": "/dev/sdd1",
+     "type": "part",
+     "size": 1000203091968,
+     "rm": false,
+     "ro": false,
+     "tran": null,
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": "VOLUME_3",
+     "fstype": "ntfs",
+     "mountpoints": [
+      "/media/user/VOLUME_3"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sde",
+   "path": "/dev/sde",
+   "type": "disk",
+   "size": 512110190592,
+   "rm": false,
+   "ro": false,
+   "tran": "usb",
+   "vendor": "ACASIS  ",
+   "model": "EC-6608Air",
+   "serial": "SERIAL005",
+   "label": null,
+   "fstype": null,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "sde1",
+     "path": "/dev/sde1",
+     "type": "part",
+     "size": 512108789760,
+     "rm": false,
+     "ro": false,
+     "tran": null,
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": "VOLUME_4",
+     "fstype": "ntfs",
+     "mountpoints": [
+      "/media/user/VOLUME_4"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sdf",
+   "path": "/dev/sdf",
+   "type": "disk",
+   "size": 15582887936,
+   "rm": true,
+   "ro": false,
+   "tran": "usb",
+   "vendor": "Generic ",
+   "model": "Flash Disk",
+   "serial": "SERIAL006",
+   "label": "USB_STRELEC",
+   "fstype": "udf",
+   "mountpoints": [
+    "/media/user/USB_STRELEC"
+   ]
+  },
+  {
+   "name": "zram0",
+   "path": "/dev/zram0",
+   "type": "disk",
+   "size": 17179869184,
+   "rm": false,
+   "ro": false,
+   "tran": null,
+   "vendor": null,
+   "model": null,
+   "serial": null,
+   "label": null,
+   "fstype": null,
+   "mountpoints": [
+    "[SWAP]"
+   ]
+  },
+  {
+   "name": "nvme0n1",
+   "path": "/dev/nvme0n1",
+   "type": "disk",
+   "size": 512110190592,
+   "rm": false,
+   "ro": false,
+   "tran": "nvme",
+   "vendor": null,
+   "model": "WDC PC SN530 SDBPNPZ-512G-1014",
+   "serial": "SERIAL007",
+   "label": null,
+   "fstype": null,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "nvme0n1p1",
+     "path": "/dev/nvme0n1p1",
+     "type": "part",
+     "size": 1071644160,
+     "rm": false,
+     "ro": false,
+     "tran": "nvme",
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": null,
+     "fstype": "vfat",
+     "mountpoints": [
+      "/boot/efi"
+     ]
+    },
+    {
+     "name": "nvme0n1p2",
+     "path": "/dev/nvme0n1p2",
+     "type": "part",
+     "size": 4294966784,
+     "rm": false,
+     "ro": false,
+     "tran": "nvme",
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": null,
+     "fstype": "vfat",
+     "mountpoints": [
+      "/recovery"
+     ]
+    },
+    {
+     "name": "nvme0n1p3",
+     "path": "/dev/nvme0n1p3",
+     "type": "part",
+     "size": 502444416512,
+     "rm": false,
+     "ro": false,
+     "tran": "nvme",
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": null,
+     "fstype": "ext4",
+     "mountpoints": [
+      "/"
+     ]
+    },
+    {
+     "name": "nvme0n1p4",
+     "path": "/dev/nvme0n1p4",
+     "type": "part",
+     "size": 4294966784,
+     "rm": false,
+     "ro": false,
+     "tran": "nvme",
+     "vendor": null,
+     "model": null,
+     "serial": null,
+     "label": null,
+     "fstype": "swap",
+     "mountpoints": [
+      null
+     ],
+     "children": [
+      {
+       "name": "cryptswap",
+       "path": "/dev/mapper/cryptswap",
+       "type": "crypt",
+       "size": 4294442496,
+       "rm": false,
+       "ro": false,
+       "tran": null,
+       "vendor": null,
+       "model": null,
+       "serial": null,
+       "label": "VOLUME_5",
+       "fstype": "swap",
+       "mountpoints": [
+        "[SWAP]"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

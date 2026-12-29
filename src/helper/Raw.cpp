@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "helper/Raw.h"
+
+#include "core/Format.h"
+#include "core/ImageStream.h"
+
+#include <QCryptographicHash>
+
+#include <archive.h>
+#include <archive_entry.h>
+#include <cerrno>
+#include <condition_variable>
+#include <cstring>
+#include <deque>
+#include <fcntl.h>
+#include <functional>
+#include <mutex>
+#include <numeric>
+#include <thread>
+#include <unistd.h>
+
+namespace lifus {
+
+namespace {
+
+const qint64 BlockSize = 4 * qint64(MiB);
+const int BlockCount = 8;
+
+struct Block
+{
+	AlignedBuffer data;
+	qint64 size = 0;
+};
+
+// Reads ahead in a second thread, so that the slower side never waits for the faster one.
+class ReadAhead
+{
+public:
+	// The source fills a block and returns its size, 0 at the end. It may throw a JobError.
+	explicit ReadAhead(std::function<qint64(char *)> source) :
+		mSource(std::move(source))
+	{
+		for (auto i = 0; i < BlockCount; ++i)
+			mFree.push_back({makeBuffer(size_t(BlockSize)), 0});
+		mThread = std::thread([this] { run(); });
+	}
+	~ReadAhead()
+	{
+		{
+			const std::lock_guard<std::mutex> lock(mMutex);
+			mStop = true;
+		}
+		mChanged.notify_all();
+		mThread.join();
+	}
+	// False at the end.
+	bool take(Block &block)
+	{
+		std::unique_lock<std::mutex> lock(mMutex);
+		mChanged.wait(lock, [this] { return !mFilled.empty() || mEnd; });
+		if (mFilled.empty()) {
+			if (mFailed)
+				throw mError;
+			return false;
+		}
+		block = std::move(mFilled.front());
+		mFilled.pop_front();
+		return true;
+	}
+	void giveBack(Block &&block)
+	{
+		{
+			const std::lock_guard<std::mutex> lock(mMutex);
+			mFree.push_back(std::move(block));
+		}
+		mChanged.notify_all();
+	}
+
+private:
+	void run()
+	{
+		for (;;) {
+			Block block;
+			{
+				std::unique_lock<std::mutex> lock(mMutex);
+				mChanged.wait(lock, [this] { return !mFree.empty() || mStop; });
+				if (mStop)
+					return;
+				block = std::move(mFree.front());
+				mFree.pop_front();
+			}
+			auto failed = false;
+			JobError error;
+			try {
+				block.size = mSource(block.data.get());
+			} catch (const JobError &caught) {
+				failed = true;
+				error = caught;
+			}
+			const std::lock_guard<std::mutex> lock(mMutex);
+			mFailed = failed;
+			mError = error;
+			mEnd = failed || block.size == 0;
+			if (!mEnd)
+				mFilled.push_back(std::move(block));
+			mChanged.notify_all();
+			if (mEnd)
+				return;
+		}
+	}
+
+	std::function<qint64(char *)> mSource;
+	std::mutex mMutex;
+	std::condition_variable mChanged;
+	std::deque<Block> mFree;
+	std::deque<Block> mFilled;
+	bool mStop = false;
+	bool mEnd = false;
+	bool mFailed = false;
+	JobError mError;
+	std::thread mThread;
+};
+
+void writeFully(int device, const char *data, qint64 size, quint64 offset)
+{
+	for (qint64 done = 0; done < size;) {
+		const auto count = pwrite(device, data + done, size_t(size - done), off_t(offset) + done);
+		if (count < 0 && errno == EINTR)
+			continue;
+		if (count == 0)
+			errno = ENOSPC;
+		if (count <= 0)
+			throw driveError(QStringLiteral("Write at %1").arg(offset));
+		done += count;
+	}
+}
+
+// Returns less than the size only at the end of the drive.
+qint64 readFully(int device, char *data, qint64 size, quint64 offset)
+{
+	qint64 done = 0;
+	while (done < size) {
+		const auto count = pread(device, data + done, size_t(size - done), off_t(offset) + done);
+		if (count < 0 && errno == EINTR)
+			continue;
+		if (count < 0)
+			throw driveError(QStringLiteral("Read at %1").arg(offset));
+		if (count == 0)
+			break;
+		done += count;
+	}
+	return done;
+}
+
+} // namespace
+
+void writeRaw(Target &target, int image, bool verify, Reporter &reporter)
+{
+	target.wipe();
+	quint64 written = 0;
+	quint64 imageSize = 0;
+	QCryptographicHash expected(QCryptographicHash::Blake2b_256);
+	{
+		const auto device = target.openExclusive(O_WRONLY | O_DIRECT);
+		ImageStream stream(image);
+		if (!stream.isOpen())
+			throw makeError("image", stream.error());
+		reporter.begin(QStringLiteral("write"));
+		std::atomic<qint64> position {0};
+		ReadAhead source([&](char *data) {
+			const auto count = stream.read(data, BlockSize);
+			if (count < 0)
+				throw makeError("image", stream.error());
+			position = stream.position();
+			// The drive only accepts whole sectors.
+			const auto sector = qint64(target.sectorSize());
+			const auto padded = (count + sector - 1) / sector * sector;
+			memset(data + count, 0, size_t(padded - count));
+			imageSize += quint64(count);
+			expected.addData(data, padded);
+			return padded;
+		});
+		Block block;
+		while (source.take(block)) {
+			reporter.checkCancelled();
+			if (written + quint64(block.size) > target.size())
+				throw makeError("too-large", QStringLiteral("The image is larger than the drive"));
+			writeFully(device.get(), block.data.get(), block.size, written);
+			written += quint64(block.size);
+			reporter.addBytes(quint64(block.size));
+			reporter.progress(double(position) / double(qMax<qint64>(stream.fileSize(), 1)));
+			source.giveBack(std::move(block));
+		}
+		if (fsync(device.get()) != 0)
+			throw driveError(QStringLiteral("Write the last data"));
+	}
+	reporter.log(QStringLiteral("Wrote %1 bytes").arg(imageSize));
+	if (written == 0)
+		throw makeError("image", QStringLiteral("The image is empty"));
+
+	if (!verify)
+		return;
+	reporter.begin(QStringLiteral("verify"));
+	const auto device = target.openExclusive(O_RDONLY | O_DIRECT);
+	QCryptographicHash actual(QCryptographicHash::Blake2b_256);
+	quint64 offset = 0;
+	ReadAhead source([&](char *data) {
+		const auto count = readFully(device.get(), data, qMin<qint64>(BlockSize, qint64(written - offset)), offset);
+		offset += quint64(count);
+		return count;
+	});
+	Block block;
+	quint64 checked = 0;
+	while (source.take(block)) {
+		reporter.checkCancelled();
+		actual.addData(block.data.get(), block.size);
+		checked += quint64(block.size);
+		reporter.addBytes(quint64(block.size));
+		reporter.progress(double(checked) / double(written));
+		source.giveBack(std::move(block));
+	}
+	if (checked != written || actual.result() != expected.result())
+		throw makeError("verify", QStringLiteral("The drive does not hold what was written"));
+	reporter.log(QStringLiteral("The drive is identical to the image: ") + QString::fromLatin1(actual.result().toHex()));
+}
+
+void searchBadBlocks(Target &target, int passes, Reporter &reporter)
+{
+	const quint64 unit = 4096;
+	const unsigned char fills[] = {0xaa, 0x55, 0xff, 0x00};
+	target.wipe();
+	reporter.begin(QStringLiteral("badblocks"));
+	const auto total = target.size() / unit * unit;
+	const auto device = target.openExclusive(O_RDWR | O_DIRECT);
+	const auto pattern = makeBuffer(size_t(BlockSize));
+	const auto actual = makeBuffer(size_t(BlockSize));
+	quint64 bad = 0;
+	quint64 firstBad = total;
+	// The distance between where data was written and where it turned up, 0 if it never did.
+	quint64 distance = 0;
+
+	for (auto pass = 0; pass < passes; ++pass) {
+		// Each unit starts with its own address, which shows when a drive stores data in the wrong place.
+		const auto prepare = [&](quint64 offset, qint64 size) {
+			memset(pattern.get(), fills[pass % 4], size_t(size));
+			for (qint64 i = 0; i < size; i += qint64(unit)) {
+				const quint64 tag[] = {offset + quint64(i), ~(offset + quint64(i)) ^ quint64(pass)};
+				memcpy(pattern.get() + i, tag, sizeof(tag));
+			}
+		};
+		for (const auto reading : {false, true}) {
+			for (quint64 offset = 0; offset < total;) {
+				reporter.checkCancelled();
+				const auto size = qMin<qint64>(BlockSize, qint64(total - offset));
+				prepare(offset, size);
+				if (!reading) {
+					// A block that cannot be written also fails when it is read.
+					if (pwrite(device.get(), pattern.get(), size_t(size), off_t(offset)) != size && (errno == ENODEV || errno == ENXIO))
+						throw driveError(QStringLiteral("Write at %1").arg(offset));
+				} else if (pread(device.get(), actual.get(), size_t(size), off_t(offset)) != size
+						|| memcmp(actual.get(), pattern.get(), size_t(size)) != 0) {
+					for (qint64 i = 0; i < size; i += qint64(unit)) {
+						const auto count = pread(device.get(), actual.get(), size_t(unit), off_t(offset) + i);
+						if (count < 0 && (errno == ENODEV || errno == ENXIO))
+							throw driveError(QStringLiteral("Read at %1").arg(offset));
+						if (count == qint64(unit) && memcmp(actual.get(), pattern.get() + i, unit) == 0)
+							continue;
+						quint64 tag[2];
+						memcpy(tag, actual.get(), sizeof(tag));
+						if (count == qint64(unit) && tag[0] != offset + quint64(i) && tag[1] == (~tag[0] ^ quint64(pass)))
+							distance = std::gcd(distance, tag[0] > offset + quint64(i) ? tag[0] - offset - quint64(i) : offset + quint64(i) - tag[0]);
+						++bad;
+						firstBad = qMin(firstBad, offset + quint64(i));
+					}
+				}
+				offset += quint64(size);
+				reporter.addBytes(quint64(size));
+				reporter.progress((pass + (double(offset) / double(total) + (reading ? 1 : 0)) / 2) / passes);
+			}
+			if (!reading)
+				fsync(device.get());
+		}
+		reporter.log(QStringLiteral("Pass %1: %2 bad blocks of 4 KB").arg(pass + 1).arg(bad));
+		if (bad > 0)
+			break;
+	}
+	// Some fake drives start again at the beginning when they are full, others lose everything that follows.
+	const auto losesEnd = bad > 1 && firstBad > 0 && bad == (total - firstBad) / unit;
+	if (distance > 0 || losesEnd)
+		throw makeError("fake-size", QStringLiteral("The drive cannot hold what it claims"), {{"size", QString::number(firstBad > 0 ? firstBad : distance)}});
+	if (bad > 0)
+		throw makeError("bad-blocks", QStringLiteral("The first one is at %1").arg(firstBad), {{"count", QString::number(bad)}});
+}
+
+void saveDrive(Target &target, int output, bool compress, Reporter &reporter)
+{
+	reporter.begin(QStringLiteral("save"));
+	const auto device = target.openExclusive(O_RDONLY | O_DIRECT);
+	quint64 offset = 0;
+	ReadAhead source([&](char *data) {
+		const auto count = readFully(device.get(), data, BlockSize, offset);
+		offset += quint64(count);
+		return count;
+	});
+
+	const std::unique_ptr<archive, int (*)(archive *)> packer(compress ? archive_write_new() : nullptr, archive_write_free);
+	const auto packerError = [&] {
+		const auto number = archive_errno(packer.get());
+		return makeError(number == ENOSPC ? "output-space" : "output", QString::fromUtf8(archive_error_string(packer.get())));
+	};
+	if (compress) {
+		archive_write_set_format_raw(packer.get());
+		archive_write_add_filter_zstd(packer.get());
+		archive_write_set_bytes_in_last_block(packer.get(), 1);
+		const std::unique_ptr<archive_entry, void (*)(archive_entry *)> entry(archive_entry_new(), archive_entry_free);
+		archive_entry_set_pathname(entry.get(), "drive");
+		archive_entry_set_filetype(entry.get(), AE_IFREG);
+		if (archive_write_open_fd(packer.get(), output) != ARCHIVE_OK || archive_write_header(packer.get(), entry.get()) != ARCHIVE_OK)
+			throw packerError();
+	}
+	Block block;
+	quint64 done = 0;
+	while (source.take(block)) {
+		reporter.checkCancelled();
+		if (compress) {
+			for (qint64 part = 0; part < block.size;) {
+				const auto count = archive_write_data(packer.get(), block.data.get() + part, size_t(block.size - part));
+				if (count <= 0)
+					throw packerError();
+				part += count;
+			}
+		} else {
+			for (qint64 part = 0; part < block.size;) {
+				const auto count = write(output, block.data.get() + part, size_t(block.size - part));
+				if (count <= 0)
+					throw makeError(errno == ENOSPC ? "output-space" : "output", QString::fromLocal8Bit(strerror(errno)));
+				part += count;
+			}
+		}
+		done += quint64(block.size);
+		reporter.addBytes(quint64(block.size));
+		reporter.progress(double(done) / double(target.size()));
+		source.giveBack(std::move(block));
+	}
+	if (done != target.size())
+		throw makeError("drive", QStringLiteral("Read %1 of %2 bytes").arg(done).arg(target.size()));
+	if (compress && archive_write_close(packer.get()) != ARCHIVE_OK)
+		throw packerError();
+	if (fsync(output) != 0)
+		throw makeError(errno == ENOSPC ? "output-space" : "output", QString::fromLocal8Bit(strerror(errno)));
+	reporter.log(QStringLiteral("Saved %1 bytes").arg(done));
+}
+
+} // namespace lifus

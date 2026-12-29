@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+	<id>io.github.diegofurukawa.lifus</id>
+	<name>LiFus</name>
+	<summary>Create bootable USB drives for Windows and Linux</summary>
+	<summary xml:lang="pt_BR">Crie pendrives de instalação do Windows e do Linux</summary>
+	<metadata_license>CC0-1.0</metadata_license>
+	<project_license>GPL-3.0-or-later</project_license>
+	<developer id="io.github.diegofurukawa"><name>diegofurukawa</name></developer>
+	<description>
+		<p>Writes Windows and Linux images to USB drives, removes the hardware requirements of Windows 11, creates Windows To Go and FreeDOS drives, keeps files between restarts of Linux and formats, checks and saves drives.</p>
+		<p xml:lang="pt_BR">Grava imagens do Windows e do Linux em pendrives, remove as exigências de hardware do Windows 11, cria pendrives com Windows To Go e FreeDOS, guarda arquivos entre reinicializações do Linux e formata, confere e salva pendrives.</p>
+	</description>
+	<launchable type="desktop-id">lifus.desktop</launchable>
+	<url type="homepage">https://github.com/diegofurukawa/lifus</url>
+	<content_rating type="oars-1.1"/>
+	<releases><release version="1.0.0" date="2026-12-28"/></releases>
+</component>

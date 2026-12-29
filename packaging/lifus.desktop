@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=LiFus
+GenericName=USB drive writer
+GenericName[pt_BR]=Gravador de pendrive
+Comment=Create bootable USB drives for Windows and Linux
+Comment[pt_BR]=Crie pendrives de instalação do Windows e do Linux
+Exec=lifus %f
+Icon=lifus
+Terminal=false
+StartupWMClass=lifus
+Categories=System;Utility;
+Keywords=usb;iso;boot;bootable;windows;linux;rufus;format;freedos;
+Keywords[pt_BR]=usb;iso;boot;pendrive;windows;linux;rufus;formatar;freedos;gravar;
+MimeType=application/x-cd-image;application/x-iso9660-image;application/vnd.efi.iso;application/x-raw-disk-image;application/vnd.efi.img;

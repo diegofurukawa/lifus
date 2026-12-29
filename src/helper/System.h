@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "helper/Reporter.h"
+
+#include <QByteArray>
+#include <QPair>
+#include <QStringList>
+
+#include <cstdlib>
+#include <memory>
+#include <sys/types.h>
+
+namespace lifus {
+
+// Closes a file descriptor when it goes out of scope.
+class Descriptor
+{
+public:
+	Descriptor(int value = -1) : mValue(value) {}
+	Descriptor(Descriptor &&other) noexcept : mValue(other.release()) {}
+	Descriptor &operator=(Descriptor &&other) noexcept { reset(other.release()); return *this; }
+	~Descriptor() { reset(); }
+	void reset(int value = -1);
+	int release() { const auto value = mValue; mValue = -1; return value; }
+	int get() const { return mValue; }
+	bool isValid() const { return mValue >= 0; }
+
+private:
+	int mValue;
+};
+
+// Memory at an address that direct reads and writes accept.
+struct FreeDeleter { void operator()(char *data) const { free(data); } };
+using AlignedBuffer = std::unique_ptr<char, FreeDeleter>;
+AlignedBuffer makeBuffer(size_t size);
+
+// Opens a file with the permissions of the user who started the program, never with those of root.
+class UserFiles
+{
+public:
+	static int open(const QString &path, int flags, mode_t mode = 0);
+	// Also tells the device that holds the file.
+	static int open(const QString &path, int flags, mode_t mode, dev_t &device);
+	static void remove(const QString &path);
+	// The user and group that own what the job creates.
+	static QPair<uid_t, gid_t> owner();
+};
+
+// Runs an external program without a shell and stops it when the job is cancelled.
+class Tool
+{
+public:
+	explicit Tool(Reporter &reporter) : mReporter(reporter) {}
+	// Throws if the program is missing or fails. Returns what it printed.
+	QByteArray run(const QString &name, const QStringList &arguments, const QByteArray &input = {});
+
+private:
+	Reporter &mReporter;
+};
+
+// A folder in /run for the mounts of this job.
+class WorkFolder
+{
+public:
+	WorkFolder();
+	~WorkFolder();
+	QString create(const QString &name);
+
+private:
+	QByteArray mPath;
+	QList<QByteArray> mFolders;
+};
+
+class Mount
+{
+public:
+	Mount() = default;
+	Mount(const QString &source, const QString &folder, const QByteArray &type, unsigned long flags, const QByteArray &options);
+	Mount(Mount &&other) noexcept;
+	Mount &operator=(Mount &&other) noexcept;
+	~Mount();
+	QString path() const { return QString::fromLocal8Bit(mPath); }
+	// Throws if data could not be written.
+	void unmount();
+
+	static Mount ntfs(Reporter &reporter, const QString &source, const QString &folder, bool readOnly);
+
+private:
+	QByteArray mPath;
+};
+
+// Shows a file as a read only block device.
+class LoopDevice
+{
+public:
+	explicit LoopDevice(int file);
+	QString path() const { return mPath; }
+
+private:
+	Descriptor mDevice;
+	QString mPath;
+};
+
+} // namespace lifus
