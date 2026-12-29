@@ -18,7 +18,8 @@ struct BootConfigChanges
 // and uses the partition that keeps data.
 QByteArray changeBootConfig(const QByteArray &text, const BootConfigChanges &changes);
 
-// Turns a text into a name that the file system accepts.
-QString volumeLabel(const QString &text, FileSystem fileSystem);
+// Turns a text into a name that the file system accepts. The boot files of Linux may refer to
+// the name, and GRUB versions differ in how they read an escaped space, so a drive for Linux gets a name without spaces.
+QString volumeLabel(const QString &text, FileSystem fileSystem, bool forLinux = false);
 
 } // namespace lifus

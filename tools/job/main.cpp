@@ -25,9 +25,10 @@ int main(int argc, char **argv)
 			QStringList editions;
 			for (const auto &edition : image.windowsEditions)
 				editions.append(QStringLiteral("%1=%2").arg(edition.index).arg(edition.name));
-			printf("%s\n  kind=%d system='%s' label='%s' iso=%d raw=%d ntfs=%d bios=%d uefi=%d persistence=%d build=%d arch=%s language=%s togo=%d %s\n",
+			printf("%s\n  kind=%d system='%s' label='%s' iso=%d raw=%d ntfs=%d bios=%d uefi=%d rawbios=%d rawuefi=%d persistence=%d build=%d arch=%s language=%s togo=%d %s\n",
 				qPrintable(image.fileName.isEmpty() ? path + ": " + error : image.fileName), int(image.kind), qPrintable(image.system),
 				qPrintable(image.volumeLabel), image.canBootAsIso, image.canBootAsRaw, image.needsNtfs, image.bootsBios, image.bootsUefi,
+				image.rawBootsBios, image.rawBootsUefi,
 				int(image.persistence), image.windowsBuild, qPrintable(image.windowsArchitecture), qPrintable(image.windowsLanguage),
 				image.canRunFromDrive, qPrintable(editions.join("; ")));
 		}

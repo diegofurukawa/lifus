@@ -259,7 +259,7 @@ void OptionsCard::fillChoices()
 	switch (mImage.kind) {
 	case SourceKind::Windows: fileSystems = {FileSystem::Ntfs}; break;
 	case SourceKind::Linux: fileSystems = mImage.needsNtfs ? QVector<FileSystem> {FileSystem::Ntfs} :
-		QVector<FileSystem> {FileSystem::Fat32, FileSystem::Ntfs}; break;
+		mImage.canUseNtfs ? QVector<FileSystem> {FileSystem::Fat32, FileSystem::Ntfs} : QVector<FileSystem> {FileSystem::Fat32}; break;
 	case SourceKind::FreeDos: fileSystems = {FileSystem::Fat32}; break;
 	case SourceKind::Format: fileSystems = {FileSystem::ExFat, FileSystem::Fat32, FileSystem::Ntfs, FileSystem::Ext4}; break;
 	case SourceKind::None:
@@ -315,11 +315,17 @@ void OptionsCard::refresh()
 
 	mLinuxView->setVisible(kind == SourceKind::Linux);
 	mLinuxMode->setVisible(mImage.canBootAsIso && mImage.canBootAsRaw);
-	mLinuxModeHint->setText(!mImage.canBootAsIso ? tr("The drive becomes identical to the image. This system does not start in any other way.") :
+	const auto rawTarget = mImage.rawBootsBios && mImage.rawBootsUefi ? tr("BIOS and UEFI") :
+		mImage.rawBootsBios ? tr("BIOS") : mImage.rawBootsUefi ? tr("UEFI") : QString();
+	auto hint = !mImage.canBootAsIso ? tr("The drive becomes identical to the image. This system does not start in any other way.") :
+		mImage.prefersRaw && raw && !mImage.needsNtfs ? tr("Recommended. The drive becomes identical to the image. The other mode lets you choose MBR or GPT under Advanced.") :
 		mImage.prefersRaw && raw ? tr("Recommended. This image holds files that are too large for the other mode on some PCs.") :
 		!mImage.canBootAsRaw || mImage.prefersRaw ? tr("The remaining space stays free for your files.") :
 		raw ? tr("The drive becomes identical to the image. Use this if the other mode does not start.") :
-		tr("Recommended. The remaining space stays free for your files."));
+		tr("Recommended. The remaining space stays free for your files.");
+	if (raw && !rawTarget.isEmpty())
+		hint += QLatin1Char(' ') + tr("Starts on PCs with %1.").arg(rawTarget);
+	mLinuxModeHint->setText(hint);
 	mPersistenceView->setVisible(!raw && mMaxPersistence > 0);
 	mPersistenceValue->setText(current.persistence == 0 ? tr("Off") : humanSize(current.persistence));
 
@@ -357,6 +363,8 @@ void OptionsCard::refresh()
 
 	QStringList summary;
 	if (raw) {
+		if (!rawTarget.isEmpty())
+			summary.append(rawTarget);
 		summary.append(mVerify->isChecked() ? tr("Checked after writing") : tr("Not checked after writing"));
 	} else {
 		summary.append(isMbr ? QStringLiteral("MBR") : QStringLiteral("GPT"));

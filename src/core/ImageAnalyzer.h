@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QHash>
+#include <QIODevice>
 
 namespace lifus {
 
@@ -17,6 +18,9 @@ struct ImageContents
 	QHash<QString, QByteArray> texts;
 	QString label;
 	bool isHybrid = false;
+	// What a PC finds at the start of an exact copy.
+	bool hasBootCode = false;
+	bool hasEfiPartition = false;
 };
 
 struct WimInfo
@@ -36,6 +40,8 @@ public:
 	static ImageInfo analyze(const QString &path, QString &error);
 	// Decides by the contents alone. Windows details are filled in elsewhere.
 	static ImageInfo classify(const ImageContents &contents);
+	// Reads the boot code and the partition tables at the start of the image.
+	static void readStart(QIODevice &file, ImageContents &contents);
 	static QString windowsName(int build);
 
 private:

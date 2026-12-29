@@ -58,8 +58,13 @@ struct ImageInfo
 	bool compressed = false;
 	// FAT32 cannot hold files of 4 GiB and more.
 	bool needsNtfs = false;
+	// Some systems cannot start from NTFS.
+	bool canUseNtfs = true;
 	bool bootsBios = true;
 	bool bootsUefi = true;
+	// The same for an exact copy, which depends on how the image was made. Both are false if that is unknown.
+	bool rawBootsBios = false;
+	bool rawBootsUefi = false;
 	PersistenceKind persistence = PersistenceKind::None;
 	int windowsBuild = 0;
 	QString windowsArchitecture;

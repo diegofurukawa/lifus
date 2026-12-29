@@ -69,6 +69,9 @@ private slots:
 		QCOMPARE(volumeLabel("A*B/C", FileSystem::Fat32), QStringLiteral("A_B_C"));
 		QCOMPARE(volumeLabel("Windows 11 25H2", FileSystem::Ntfs), QStringLiteral("Windows 11 25H2"));
 		QCOMPARE(volumeLabel("a:b", FileSystem::ExFat), QStringLiteral("ab"));
+		QCOMPARE(volumeLabel("Pop OS 26.04", FileSystem::Fat32, true), QStringLiteral("POP_OS_26_0"));
+		QCOMPARE(volumeLabel("Linux Mint 22.3", FileSystem::Fat32, true), QStringLiteral("LINUX_MINT"));
+		QCOMPARE(volumeLabel("Pop OS 26.04", FileSystem::Ntfs, true), QStringLiteral("Pop_OS_26.04"));
 		QVERIFY(volumeLabel(QString(40, 'x'), FileSystem::Ext4).size() <= 16);
 	}
 };

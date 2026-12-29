@@ -77,8 +77,10 @@ QByteArray changeBootConfig(const QByteArray &text, const BootConfigChanges &cha
 	return lines.join('\n');
 }
 
-QString volumeLabel(const QString &text, FileSystem fileSystem)
+QString volumeLabel(const QString &text, FileSystem fileSystem, bool forLinux)
 {
+	if (forLinux)
+		return volumeLabel(text, fileSystem).replace(QLatin1Char(' '), QLatin1Char('_'));
 	const auto limit = fileSystem == FileSystem::Fat32 ? 11 : fileSystem == FileSystem::Ntfs ? 32 : fileSystem == FileSystem::ExFat ? 15 : 16;
 	auto result = text.simplified();
 	if (fileSystem == FileSystem::Fat32) {

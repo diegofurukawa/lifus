@@ -76,8 +76,10 @@ ResultInfo Messages::success(const Job &job)
 	result.ordered = true;
 	result.list = QStringList {tr("Eject the drive and plug it into the other PC."),
 		tr("Turn the PC on and press the boot menu key, usually F12, F11, F8 or Esc.")};
-	const auto biosOnly = image.kind == SourceKind::FreeDos || (!isRaw && (!image.bootsUefi || options.biosOnly));
-	const auto uefiOnly = !isRaw && (!image.bootsBios || options.scheme == PartitionScheme::Gpt);
+	const auto biosOnly = image.kind == SourceKind::FreeDos || (isRaw ? image.rawBootsBios && !image.rawBootsUefi :
+		!image.bootsUefi || options.biosOnly);
+	const auto uefiOnly = isRaw ? image.rawBootsUefi && !image.rawBootsBios :
+		!image.bootsBios || options.scheme == PartitionScheme::Gpt;
 	if (biosOnly)
 		result.list.append(tr("Choose the USB drive in the list. It only starts on PCs with BIOS or with CSM turned on."));
 	else if (uefiOnly)

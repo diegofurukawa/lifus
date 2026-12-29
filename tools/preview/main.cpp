@@ -62,6 +62,20 @@ ImageInfo linuxImage()
 	return image;
 }
 
+ImageInfo popImage()
+{
+	auto image = linuxImage();
+	image.fileName = "pop-os_26.04_amd64_nvidia_9.iso";
+	image.system = "Pop OS 26.04";
+	image.size = 3767500800;
+	image.canPersist = false;
+	image.prefersRaw = true;
+	image.canUseNtfs = false;
+	image.rawBootsBios = true;
+	image.rawBootsUefi = true;
+	return image;
+}
+
 ProgressInfo writing()
 {
 	ProgressInfo info;
@@ -140,6 +154,12 @@ int main(int argc, char **argv)
 	if (state == "linux") {
 		window.setImage(linuxImage());
 		window.options()->setPersistence(12 * GB);
+	}
+	if (state.startsWith("pop")) {
+		window.setImage(popImage());
+		if (state.startsWith("pop-files"))
+			window.options()->findChildren<SegmentedControl *>().last()->setCurrent(int(WriteMode::Extract));
+		window.options()->setAdvancedVisible(state.endsWith("advanced"));
 	}
 	if (state == "format" || state == "freedos") {
 		ImageInfo image;

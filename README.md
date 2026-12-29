@@ -99,7 +99,10 @@ Não há atualização automática. Baixe a versão nova e instale por cima, ou 
   mais rápido em sequência. O espaço usado é o tamanho da ISO, ou cerca de 15 GB no Windows To Go, mais 2 GB de folga, e é
   liberado no fim. Com vários pendrives, multiplique pelo número deles. Sem esse espaço, ele grava direto no pendrive, mais devagar e
   sem as novas tentativas.
-- **Pop!_OS e Proxmox** só iniciam por cópia exata, e o programa já escolhe esse modo.
+- **Pop!_OS:** o programa escolhe a cópia exata, que inicia em BIOS e UEFI. Para escolher MBR ou GPT ou ligar as correções para BIOS
+  antigo, mude para **Copiar arquivos (ISO)** e abra **Avançado**. Ele não inicia em NTFS, por isso só há FAT32.
+- **Proxmox** só inicia por cópia exata, e o programa já escolhe esse modo.
+- **Nome de pendrives Linux:** ao copiar os arquivos, os espaços do nome viram `_`, porque alguns sistemas procuram o pendrive pelo nome.
 
 ## O que foi testado
 
@@ -116,6 +119,10 @@ Em máquinas virtuais, com pendrives virtuais:
 | Ubuntu 26.04, com persistência | Inicia em BIOS e com Secure Boot |
 | Linux Mint 22.3, com persistência | Inicia em BIOS e UEFI, e um arquivo criado continua lá após reiniciar |
 | Pop!_OS 24.04, cópia exata | Inicia em UEFI |
+| Pop!_OS 26.04, cópia exata | Abre o instalador em BIOS e UEFI |
+| Pop!_OS 22.04, 24.04 e 26.04, cópia de arquivos com MBR | Inicia em BIOS e UEFI |
+| Pop!_OS 26.04, cópia de arquivos com GPT | Inicia em UEFI |
+| Pop!_OS 26.04, cópia de arquivos com as correções para BIOS antigo | Inicia em BIOS |
 | Debian 13.7 (netinst) | O menu do instalador abre em BIOS e com Secure Boot, também com a conferência a cada início |
 | GParted Live 1.8.1 | Inicia em BIOS e com Secure Boot |
 | Clonezilla Live 3.3.5 | Inicia em BIOS |

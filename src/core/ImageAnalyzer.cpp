@@ -28,18 +28,18 @@ bool isInteresting(const QString &path)
 	return path == QLatin1String(".disk/info") || path.endsWith(QLatin1String(".cfg")) || path.endsWith(QLatin1String(".conf"));
 }
 
-bool isHybrid(QFile &file)
+bool hasEfiPartitionInGpt(QIODevice &file, const QByteArray &header)
 {
-	file.seek(0);
-	const auto start = file.read(1024);
-	if (start.size() < 1024)
+	// C12A7328-F81F-11D2-BA4B-00A0C93EC93B, as it is stored on the drive.
+	const auto efiSystem = QByteArray::fromHex("28732ac11ff8d211ba4b00a0c93ec93b");
+	const auto place = qFromLittleEndian<quint64>(header.constData() + 72);
+	const auto count = qMin<quint32>(qFromLittleEndian<quint32>(header.constData() + 80), 128);
+	const auto size = qFromLittleEndian<quint32>(header.constData() + 84);
+	if (size < 128 || size > 4096 || place >= quint64(file.size()) / 512 || !file.seek(qint64(place * 512)))
 		return false;
-	if (start.mid(512, 8) == "EFI PART")
-		return true;
-	if (uchar(start[510]) != 0x55 || uchar(start[511]) != 0xaa)
-		return false;
-	for (auto i = 0; i < 4; ++i) {
-		if (start[446 + i * 16 + 4] != 0)
+	const auto entries = file.read(qint64(count) * size);
+	for (auto offset = 0; offset + 16 <= entries.size(); offset += int(size)) {
+		if (entries.mid(offset, 16) == efiSystem)
 			return true;
 	}
 	return false;
@@ -151,6 +151,27 @@ WimInfo WimInfo::fromXml(const QByteArray &utf16)
 	return info;
 }
 
+void ImageAnalyzer::readStart(QIODevice &file, ImageContents &contents)
+{
+	file.seek(0);
+	const auto start = file.read(1024);
+	if (start.size() < 1024)
+		return;
+	const auto hasGpt = start.mid(512, 8) == "EFI PART";
+	const auto hasMbr = uchar(start[510]) == 0x55 && uchar(start[511]) == 0xaa;
+	contents.isHybrid = hasGpt;
+	if (hasMbr) {
+		contents.hasBootCode = start.left(440).count('\0') < 440;
+		for (auto i = 0; i < 4; ++i) {
+			const auto type = uchar(start[446 + i * 16 + 4]);
+			contents.isHybrid = contents.isHybrid || type != 0;
+			contents.hasEfiPartition = contents.hasEfiPartition || type == 0xef;
+		}
+	}
+	if (hasGpt && !contents.hasEfiPartition)
+		contents.hasEfiPartition = hasEfiPartitionInGpt(file, start.mid(512));
+}
+
 WimInfo ImageAnalyzer::readWim(QFile &file, const ImageEntry &entry)
 {
 	if (entry.offset == 0 || !file.seek(qint64(entry.offset)))
@@ -172,6 +193,7 @@ ImageInfo ImageAnalyzer::classify(const ImageContents &contents)
 	auto hasEfi = false;
 	auto hasEfiImage = false;
 	auto dataOnlyAsCopy = false;
+	auto isPopOs = false;
 	auto hasGrub = false;
 	auto hasSyslinux = false;
 	for (const auto &entry : contents.entries) {
@@ -187,8 +209,8 @@ ImageInfo ImageAnalyzer::classify(const ImageContents &contents)
 			dataOnlyAsCopy = dataOnlyAsCopy || name == QLatin1String(".miso") || path.startsWith(QLatin1String("proxmox/"));
 		} else {
 			// These systems look for the original ISO file system while they start.
-			dataOnlyAsCopy = dataOnlyAsCopy || path == QLatin1String("proxmox")
-				|| (path.startsWith(QLatin1String("casper")) && path.contains(QLatin1String("pop-os")));
+			dataOnlyAsCopy = dataOnlyAsCopy || path == QLatin1String("proxmox");
+			isPopOs = isPopOs || (path.startsWith(QLatin1String("casper")) && path.contains(QLatin1String("pop-os")));
 		}
 	}
 	info.volumeLabel = contents.label;
@@ -209,6 +231,8 @@ ImageInfo ImageAnalyzer::classify(const ImageContents &contents)
 
 	info.bootsBios = hasGrub || hasSyslinux;
 	info.bootsUefi = hasEfi || hasEfiImage;
+	info.rawBootsBios = contents.isHybrid && contents.hasBootCode && info.bootsBios;
+	info.rawBootsUefi = contents.isHybrid && contents.hasEfiPartition && info.bootsUefi;
 	if (!info.bootsBios && !info.bootsUefi) {
 		info.kind = contents.isHybrid ? SourceKind::Raw : SourceKind::None;
 		info.system = linuxName(contents);
@@ -216,15 +240,17 @@ ImageInfo ImageAnalyzer::classify(const ImageContents &contents)
 	}
 	info.kind = SourceKind::Linux;
 	info.system = linuxName(contents);
-	info.canBootAsIso = !contents.isHybrid || !dataOnlyAsCopy;
-	info.prefersRaw = contents.isHybrid && info.needsNtfs;
+	// Pop!_OS is made for an exact copy. It also starts from FAT32, but not from NTFS.
+	info.canUseNtfs = !isPopOs;
+	info.canBootAsIso = !contents.isHybrid || (!dataOnlyAsCopy && (info.canUseNtfs || !info.needsNtfs));
+	info.prefersRaw = contents.isHybrid && (info.needsNtfs || isPopOs);
 	if (hasGrub || hasSyslinux) {
 		if (files.contains(QStringLiteral("casper")))
 			info.persistence = PersistenceKind::Casper;
 		else if (files.contains(QStringLiteral("live")))
 			info.persistence = PersistenceKind::DebianLive;
 	}
-	info.canPersist = info.persistence != PersistenceKind::None && !info.needsNtfs && !dataOnlyAsCopy;
+	info.canPersist = info.persistence != PersistenceKind::None && !info.needsNtfs && !dataOnlyAsCopy && !isPopOs;
 	return info;
 }
 
@@ -259,7 +285,7 @@ ImageInfo ImageAnalyzer::analyze(const QString &path, QString &error)
 			error = tr("The file is incomplete: %1 of %2. Download it again.").arg(humanSize(quint64(file.size())), humanSize(quint64(declared)));
 			return {};
 		}
-		contents.isHybrid = isHybrid(file);
+		readStart(file, contents);
 		Udf udf(file);
 		if (udf.read()) {
 			contents.entries = udf.entries();

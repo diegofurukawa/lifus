@@ -1,5 +1,11 @@
 # Mudanças
 
+## Próxima versão
+
+- Pop!_OS também por cópia de arquivos, com escolha de MBR ou GPT e correções para BIOS antigo.
+- A cópia exata de um Linux mostra se o pendrive inicia em BIOS, em UEFI ou nos dois.
+- Corrigidos pendrives Linux que não iniciavam quando o sistema procura o pendrive pelo nome e o nome tinha espaços.
+
 ## 1.1.0
 
 - Vários pendrives ao mesmo tempo, com uma só senha. A falha de um não afeta os outros.

@@ -280,7 +280,8 @@ private:
 		const auto stage = isFormat || kind == SourceKind::FreeDos ? nullptr : createStage(target, mainSize, mJob.image.size);
 		const auto partition = stage ? stage->path() : target.partition(1);
 		const auto compact = stage && options.fileSystem == FileSystem::Ntfs ? compactSize(mJob.image.size + mJob.image.size / 50 + 512 * MiB, mainSize) : 0;
-		format(partition, options.fileSystem, options.label, options.clusterSize, target.sectorSize(), start, compact);
+		const auto label = kind == SourceKind::Linux ? volumeLabel(options.label, options.fileSystem, true) : options.label;
+		format(partition, options.fileSystem, label, options.clusterSize, target.sectorSize(), start, compact);
 		if (needsUefiNtfs)
 			writeUefiNtfs(target, start + mainSize);
 		if (isMbr && !isFormat)

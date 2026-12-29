@@ -103,7 +103,7 @@ void prepareLinux(const Job &job, const QString &root, WorkFolder &folder, FileC
 		}
 	}
 
-	const BootConfigChanges changes {job.image.volumeLabel, volumeLabel(job.options.label, job.options.fileSystem),
+	const BootConfigChanges changes {job.image.volumeLabel, volumeLabel(job.options.label, job.options.fileSystem, true),
 		job.options.persistence > 0 ? job.image.persistence : PersistenceKind::None};
 	const auto all = files.files();
 	for (const auto &path : all) {

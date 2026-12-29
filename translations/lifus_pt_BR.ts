@@ -1306,6 +1306,14 @@
             <translation>Recomendado. Esta imagem tem arquivos grandes demais para o outro modo em alguns PCs.</translation>
         </message>
         <message>
+            <source>Recommended. The drive becomes identical to the image. The other mode lets you choose MBR or GPT under Advanced.</source>
+            <translation>Recomendado. O pendrive fica idêntico à imagem. O outro modo permite escolher MBR ou GPT em Avançado.</translation>
+        </message>
+        <message>
+            <source>Starts on PCs with %1.</source>
+            <translation>Inicia em PCs com %1.</translation>
+        </message>
+        <message>
             <source>The remaining space stays free for your files.</source>
             <translation>O espaço restante fica livre para os seus arquivos.</translation>
         </message>

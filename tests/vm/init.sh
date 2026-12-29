@@ -19,11 +19,24 @@ ordered() {
 		number=$((number + 1))
 	done
 }
-for try in $(seq 20); do
+# Plugs the drives in one after the other, so that the kernel names them in this order.
+connect() {
+	local number port ports=()
+	for number in $(seq 0 $((drives - 1))); do
+		port=$(grep -lx "TEST$number" /sys/bus/usb/devices/*/serial | head -1)
+		ports+=("${port%/serial}")
+	done
+	for port in "${ports[@]}"; do echo 0 > "$port/authorized"; done
+	for number in $(seq 0 $((drives - 1))); do
+		echo 1 > "${ports[number]}/authorized"
+		for i in $(seq 50); do [ "$(ls -d /sys/block/sd* 2>/dev/null | wc -l)" -gt "$number" ] && break; sleep 0.1; done
+	done
+}
+for try in $(seq 5); do
 	for i in $(seq 50); do [ "$(ls -d /sys/block/sd* 2>/dev/null | wc -l)" -ge "$drives" ] && break; sleep 0.2; done
 	udevadm settle
 	ordered && break
-	modprobe -r uas usb-storage; modprobe usb-storage
+	connect
 done
 ordered || echo "FAIL the drives have the wrong names" > /results/order.txt
 export LC_ALL=C.UTF-8 PATH=/src/build/dev:$PATH PKEXEC_UID=1000 HOME=/root
