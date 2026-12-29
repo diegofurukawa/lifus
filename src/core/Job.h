@@ -14,11 +14,17 @@ struct Job
 
 	Action action = Action::Write;
 	DeviceInfo device;
+	// All drives, if the same job is meant for more than one. The first one is the device above.
+	QVector<DeviceInfo> devices;
+	// How many jobs run at the same time and share the disk of this PC.
+	int simultaneous = 1;
 	bool allowHardDrive = false;
 	ImageInfo image;
 	WriteOptions options;
 	// The answer file for the Windows setup, empty if nothing is customized.
 	QString unattend;
+	// The script that protects PCs with several disks from a silent installation.
+	QString diskCheck;
 	// The layout for FreeDOS, e.g. "br".
 	QString dosKeyboard;
 	QString saveTo;

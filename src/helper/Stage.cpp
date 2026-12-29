@@ -22,7 +22,8 @@ const quint64 LongestGap = 4 * MiB;
 
 } // namespace
 
-std::unique_ptr<Stage> Stage::create(Reporter &reporter, quint64 partitionSize, quint64 dataSize, quint32 sectorSize)
+std::unique_ptr<Stage> Stage::create(Reporter &reporter, quint64 partitionSize, quint64 dataSize, quint32 sectorSize,
+	int simultaneous)
 {
 	const auto refuse = [&reporter](const QString &why) {
 		reporter.log(QStringLiteral("Writing straight to the drive, which is slower: ") + why);
@@ -35,7 +36,7 @@ std::unique_ptr<Stage> Stage::create(Reporter &reporter, quint64 partitionSize, 
 		return refuse(QStringLiteral("/var/tmp is in memory"));
 	const auto room = quint64(info.f_bavail) * quint64(info.f_bsize);
 	// The file system needs some space for itself.
-	const auto needed = dataSize + dataSize / 20 + Spare;
+	const auto needed = (dataSize + dataSize / 20) * quint64(qMax(simultaneous, 1)) + Spare;
 	if (room < needed)
 		return refuse(QStringLiteral("/var/tmp has %1 bytes, %2 are needed").arg(room).arg(needed));
 

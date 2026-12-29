@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/UsedBlocks.h"
 #include "helper/Target.h"
 
 namespace lifus {
 
-struct Extent
-{
-	quint64 start;
-	quint64 size;
-	quint64 end() const { return start + size; }
-};
-
 // Copies an image to the drive byte by byte, unpacking it if needed. Checks the result if asked to.
-void writeRaw(Target &target, int image, bool verify, Reporter &reporter);
+// The free space of its partitions can be left out, which keeps old data of the drive there.
+void writeRaw(Target &target, int image, bool skipUnused, bool verify, Reporter &reporter);
 
 // Copies these parts of a file to the same places behind an offset on the drive, in the order of their position.
 void writeExtents(Target &target, quint64 offset, int file, const QVector<Extent> &extents, bool verify, Reporter &reporter);

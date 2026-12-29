@@ -11,5 +11,9 @@ namespace lifus {
 QString stepName(const QString &id, const Job &job);
 ResultInfo successMessage(const Job &job);
 ResultInfo errorMessage(const Job &job, const HelperError &error, int percent);
+// How one of several drives ended, in a line or two.
+QString driveResult(const Job &job, const QString &drive, const HelperError &error, int percent);
+// The outcomes and the progress in percent are looked up by the path of the drive.
+ResultInfo severalMessage(const Job &job, const QHash<QString, HelperError> &outcomes, const QHash<QString, int> &percents);
 
 } // namespace lifus

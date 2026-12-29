@@ -8,7 +8,7 @@ namespace lifus {
 
 struct PartitionSpec
 {
-	enum class Type { Data, FatData, Efi, Reserved, Linux, UefiNtfs };
+	enum class Type { Data, FatData, Efi, Reserved, Linux, UefiNtfs, Compatibility };
 
 	Type type;
 	quint64 start;

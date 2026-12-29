@@ -1,5 +1,15 @@
 # Mudanças
 
+## 1.1.0
+
+- Vários pendrives ao mesmo tempo, com uma só senha. A falha de um não afeta os outros.
+- PCs antigos: pendrive do Windows só para BIOS e correções para BIOS que não encontra o pendrive.
+- Instalação silenciosa do Windows 11, que para sem apagar nada se o PC tiver mais de um disco.
+- Validação UEFI: o pendrive confere os próprios arquivos a cada início.
+- Novas tentativas quando o pendrive falha por um instante. A conferência agora diz onde está a primeira diferença.
+- A cópia exata pula o espaço livre de partições ext4 em imagens não compactadas.
+- Corrigido o download do Windows em sistemas sem idioma definido.
+
 ## 1.0.0
 
 Primeira versão.

@@ -20,7 +20,7 @@ mkdir -m 700 -p "$XDG_RUNTIME_DIR"
 shot() { echo "$2 --shot $out/$1.png"; }
 {
 	for theme in light dark; do
-		for state in empty unplugged windows togo advanced linux format freedos too-small writing done error confirm confirm-hdd menu; do
+		for state in empty unplugged windows togo advanced linux format freedos too-small writing done error confirm confirm-hdd confirm-silent confirm-several silent several writing-several menu; do
 			shot "$state-$theme" "$state --$theme"
 		done
 	done

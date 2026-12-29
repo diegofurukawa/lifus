@@ -42,10 +42,11 @@ public:
 		mXml.writeAttribute(QStringLiteral("versionScope"), QStringLiteral("nonSxS"));
 	}
 	void start(const char *name) { mXml.writeStartElement(QString::fromLatin1(name)); }
+	void action(const char *name) { mXml.writeAttribute(QStringLiteral("wcm:action"), QString::fromLatin1(name)); }
 	void startAdded(const char *name)
 	{
 		start(name);
-		mXml.writeAttribute(QStringLiteral("wcm:action"), QStringLiteral("add"));
+		action("add");
 	}
 	void text(const char *name, const QString &value) { mXml.writeTextElement(QString::fromLatin1(name), value); }
 	void end() { mXml.writeEndElement(); }
@@ -115,7 +116,136 @@ QStringList firstLogonCommands(const WindowsOptions &options)
 	return result;
 }
 
+// Follows the silent installation of Rufus 4.16.
+void writeSilentSetup(Writer &xml, const WindowsOptions &options, const ImageInfo &image)
+{
+	const auto partition = [&xml](int order, const char *type, int size) {
+		xml.startAdded("CreatePartition");
+		xml.text("Order", QString::number(order));
+		xml.text("Type", QString::fromLatin1(type));
+		if (size > 0)
+			xml.text("Size", QString::number(size));
+		else
+			xml.text("Extend", QStringLiteral("true"));
+		xml.end();
+	};
+	const auto formatted = [&xml](int order, int number, const char *label, const char *letter, const char *fileSystem) {
+		xml.startAdded("ModifyPartition");
+		xml.text("Order", QString::number(order));
+		xml.text("PartitionID", QString::number(number));
+		xml.text("Label", QString::fromLatin1(label));
+		if (letter)
+			xml.text("Letter", QString::fromLatin1(letter));
+		xml.text("Format", QString::fromLatin1(fileSystem));
+		xml.end();
+	};
+	xml.startPass(QStringLiteral("windowsPE"));
+	xml.startComponent(QStringLiteral("Microsoft-Windows-Setup"));
+	xml.start("UserData");
+	xml.text("AcceptEula", QStringLiteral("true"));
+	xml.start("ProductKey");
+	xml.text("Key", {});
+	xml.end();
+	xml.end();
+	xml.start("DiskConfiguration");
+	xml.text("WillShowUI", QStringLiteral("OnError"));
+	if (options.noBitLocker)
+		xml.text("DisableEncryptedDiskProvisioning", QStringLiteral("true"));
+	// The second disk has to be the USB drive. Without another disk in the PC this step fails, and the setup asks for one.
+	// It is not enough if there are more: any disk with an ordinary second partition passes. The check of the disks below stops then.
+	xml.start("Disk");
+	xml.action("modify");
+	xml.text("DiskID", QStringLiteral("1"));
+	xml.start("ModifyPartitions");
+	xml.start("ModifyPartition");
+	xml.action("modify");
+	xml.text("Order", QStringLiteral("1"));
+	xml.text("PartitionID", QStringLiteral("2"));
+	xml.text("Label", QStringLiteral("RUFUS_BOOT"));
+	xml.end();
+	xml.end();
+	xml.end();
+	xml.startAdded("Disk");
+	xml.text("DiskID", QStringLiteral("0"));
+	xml.text("WillWipeDisk", QStringLiteral("true"));
+	xml.start("CreatePartitions");
+	partition(1, "EFI", 260);
+	partition(2, "MSR", 16);
+	partition(3, "Primary", 0);
+	xml.end();
+	xml.start("ModifyPartitions");
+	formatted(1, 1, "EFI", nullptr, "FAT32");
+	formatted(2, 3, "Windows", "C", "NTFS");
+	xml.end();
+	xml.end();
+	xml.end();
+	xml.start("ImageInstall");
+	xml.start("OSImage");
+	xml.text("WillShowUI", QStringLiteral("OnError"));
+	xml.start("InstallFrom");
+	xml.startAdded("MetaData");
+	xml.text("Key", QStringLiteral("/IMAGE/INDEX"));
+	xml.text("Value", QString::number(options.editionIndex));
+	xml.end();
+	xml.end();
+	xml.start("InstallTo");
+	xml.text("DiskID", QStringLiteral("0"));
+	xml.text("PartitionID", QStringLiteral("3"));
+	xml.end();
+	xml.end();
+	xml.end();
+	// The setup runs this before it touches the disks.
+	xml.commands("RunSynchronous", "RunSynchronousCommand", "Path", {QStringLiteral("cmd /c X:\\lifus-disks.cmd")});
+	xml.end();
+	xml.startComponent(QStringLiteral("Microsoft-Windows-International-Core-WinPE"));
+	xml.text("UILanguage", image.windowsLanguage);
+	xml.end();
+	xml.end();
+}
+
 } // namespace
+
+bool canInstallSilently(const WindowsOptions &options, const ImageInfo &image)
+{
+	auto hasEdition = false;
+	for (const auto &edition : image.windowsEditions)
+		hasEdition = hasEdition || edition.index == options.editionIndex;
+	return image.windowsBuild >= 22000 && hasEdition && !image.windowsLanguage.isEmpty() && options.noDataCollection && options.useRegion
+		&& accountNameProblem(options.accountName).isEmpty();
+}
+
+QString createDiskCheck()
+{
+	// The registry lists the disks the same way in every language. The first one must not be on USB, or the drive would erase itself.
+	const QStringList lines = {
+		QStringLiteral("@echo off"),
+		QStringLiteral("set disks=HKLM\\SYSTEM\\CurrentControlSet\\Services\\disk\\Enum"),
+		QStringLiteral("set count="),
+		QStringLiteral("for /f \"tokens=3\" %%c in ('reg query %disks% /v Count') do set count=%%c"),
+		QStringLiteral("if not \"%count%\"==\"0x2\" goto stop"),
+		QStringLiteral("set first="),
+		QStringLiteral("for /f \"tokens=3\" %%d in ('reg query %disks% /v 0') do set first=%%d"),
+		QStringLiteral("if \"%first%\"==\"\" goto stop"),
+		QStringLiteral("if /i \"%first:~0,7%\"==\"USBSTOR\" goto stop"),
+		QStringLiteral("exit /b 0"),
+		QStringLiteral(":stop"),
+		QStringLiteral("chcp 65001 >nul"),
+		QStringLiteral("cls"),
+		QStringLiteral("echo."),
+		QStringLiteral("echo LiFus"),
+		QStringLiteral("echo."),
+		QStringLiteral("echo ") + QCoreApplication::translate("Unattend", "Windows was not installed and nothing was erased."),
+		QStringLiteral("echo ") + QCoreApplication::translate("Unattend", "The silent installation needs a PC with exactly one disk."),
+		QStringLiteral("echo ") + QCoreApplication::translate("Unattend", "Disconnect the other disks, USB drives and memory cards, then start again."),
+		QStringLiteral("echo."),
+		QStringLiteral("echo ") + QCoreApplication::translate("Unattend", "Press any key to turn the PC off."),
+		QStringLiteral("pause >nul"),
+		QStringLiteral("wpeutil shutdown"),
+		// The setup would go on if this ended.
+		QStringLiteral("goto stop"),
+		QString()};
+	return lines.join(QStringLiteral("\r\n"));
+}
 
 Region Region::ofThisPc()
 {
@@ -153,6 +283,7 @@ QString createUnattend(const WindowsOptions &selected, const ImageInfo &image, c
 	options.accountName = options.accountName.trimmed();
 	if (!options.accountName.isEmpty() && !accountNameProblem(options.accountName).isEmpty())
 		options.accountName.clear();
+	const auto silent = options.silentInstall && canInstallSilently(options, image);
 	const auto setup = setupCommands(options);
 	const auto logon = firstLogonCommands(options);
 	const auto shell = options.noDataCollection || options.useRegion || !logon.isEmpty();
@@ -161,6 +292,8 @@ QString createUnattend(const WindowsOptions &selected, const ImageInfo &image, c
 
 	QString result;
 	Writer xml(&result, image.windowsArchitecture.isEmpty() ? QStringLiteral("amd64") : image.windowsArchitecture);
+	if (silent)
+		writeSilentSetup(xml, options, image);
 	if (!setup.isEmpty()) {
 		xml.startPass(QStringLiteral("specialize"));
 		xml.startComponent(QStringLiteral("Microsoft-Windows-Deployment"));
@@ -177,6 +310,11 @@ QString createUnattend(const WindowsOptions &selected, const ImageInfo &image, c
 				xml.text("HideEULAPage", QStringLiteral("true"));
 				// Despite its name, 3 turns off sending data to Microsoft.
 				xml.text("ProtectYourPC", QStringLiteral("3"));
+				if (silent) {
+					// The setup asks for a network otherwise if no cable is connected.
+					xml.text("HideOnlineAccountScreens", QStringLiteral("true"));
+					xml.text("HideWirelessSetupInOOBE", QStringLiteral("true"));
+				}
 				xml.end();
 			}
 			if (options.useRegion && !region.timeZone.isEmpty())

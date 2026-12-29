@@ -29,7 +29,7 @@ QVector<PlannedPartition> planLayout(const DeviceInfo &device, const ImageInfo &
 	if (options.mode == WriteMode::WindowsToGo)
 		return {{PartitionRole::Boot, QStringLiteral("FAT32"), EfiSystemSize},
 			{PartitionRole::Main, QStringLiteral("NTFS"), remaining(EfiSystemSize)}};
-	if (options.fileSystem == FileSystem::Ntfs)
+	if (options.fileSystem == FileSystem::Ntfs && !options.biosOnly)
 		return {{PartitionRole::Main, fileSystem, remaining(UefiNtfsSize)},
 			{PartitionRole::Boot, QStringLiteral("FAT"), UefiNtfsSize}};
 	if (options.persistence > 0)

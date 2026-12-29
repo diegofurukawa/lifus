@@ -83,6 +83,8 @@ private slots:
 	{
 		Job job;
 		job.device = {QStringLiteral("/dev/sdx"), QStringLiteral("Stick \"1\""), 9007199254740993ull, true, {}, QStringLiteral("S1"), 12};
+		job.devices = {job.device, {QStringLiteral("/dev/sdy"), QStringLiteral("B"), 5, true, {}, {}, 13}};
+		job.simultaneous = 2;
 		job.image.path = QString::fromUtf8("/home/ação/a b.iso");
 		job.image.kind = SourceKind::Linux;
 		job.image.persistence = PersistenceKind::DebianLive;
@@ -95,6 +97,9 @@ private slots:
 		const auto copy = Job::fromJson(job.toJson());
 		QCOMPARE(copy.toJson(), job.toJson());
 		QCOMPARE(copy.device.size, job.device.size);
+		QCOMPARE(copy.devices.size(), 2);
+		QCOMPARE(copy.devices[1].sequence, 13ull);
+		QCOMPARE(copy.simultaneous, 2);
 		QCOMPARE(copy.image.path, job.image.path);
 		QCOMPARE(copy.options.fileSystem, FileSystem::Ext4);
 	}

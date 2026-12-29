@@ -3,7 +3,8 @@
 # Runs a script as root in the virtual machine. The virtual drives are created in the work folder and stay there.
 # Usage: run.sh <guest folder> <work folder> <image folder> <script> [drive.img:size:options]...
 # Options: "hdd" for a drive that is not removable, "fake" for one that claims to be four times as large as it is,
-# "slow" for one that takes 10 MB per second, "short" for a fake one that loses the rest, "worn" for one that forgets some blocks. The first drive is /dev/sda.
+# "slow" for one that takes 10 MB per second, "short" for a fake one that loses the rest, "worn" for one that forgets some blocks,
+# "flaky" for one that fails a few times at one place, "dead" for one that always fails there. The first drive is /dev/sda.
 set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
 guest=$1; work=$2; images=$3; script=$4
@@ -17,7 +18,7 @@ for drive in "$@"; do
 	name=$(echo "$drive" | cut -d: -f1); size=$(echo "$drive" | cut -d: -f2); kind=$(echo "$drive" | cut -d: -f3)
 	file=/work/$name
 	case "$kind" in
-		fake|short|worn) file=nbd:unix:/tmp/$name.sock
+		fake|short|worn|flaky|dead) file=nbd:unix:/tmp/$name.sock
 			servers="$servers nbdkit -U /tmp/$name.sock python /src/tests/vm/faulty.py kind=$kind size=$size &" ;;
 		slow) [ -e "$work/$name" ] || truncate -s "$size" "$work/$name"
 			servers="$servers nbdkit -U /tmp/$name.sock --filter=rate file /work/$name rate=80M &"

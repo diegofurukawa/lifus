@@ -8,6 +8,7 @@
 #include <QStringList>
 
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <sys/types.h>
 
@@ -34,6 +35,10 @@ private:
 struct FreeDeleter { void operator()(char *data) const { free(data); } };
 using AlignedBuffer = std::unique_ptr<char, FreeDeleter>;
 AlignedBuffer makeBuffer(size_t size);
+
+// Repeats a read or write that failed with an error which often goes away by itself, like the SDK of Etcher does.
+// Bad contacts and overheated drives cause them. Leaves errno alone, so the caller can report the last error.
+ssize_t withRetries(Reporter &reporter, const QString &operation, const std::function<ssize_t()> &transfer);
 
 // Opens a file with the permissions of the user who started the program, never with those of root.
 class UserFiles

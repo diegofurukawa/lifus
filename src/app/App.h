@@ -48,6 +48,7 @@ private:
 	bool confirmCancel();
 	void cancel();
 	void showProgress(const HelperProgress &progress);
+	void driveFinished(const QString &drive, const HelperError &error);
 	void finished(const HelperError &error);
 	void eject();
 	void log(const QString &text);
@@ -63,6 +64,9 @@ private:
 	QPointer<QDialog> mQuestion;
 	QThread *mAnalysis = nullptr;
 	int mPercent = 0;
+	// For a job with several drives, by their paths.
+	QHash<QString, int> mPercents;
+	QHash<QString, HelperError> mOutcomes;
 	QVector<DeviceInfo> mDevices;
 	// Last, so that it closes before everything it talks to.
 	std::unique_ptr<MainWindow> mWindow;

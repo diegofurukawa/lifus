@@ -40,6 +40,11 @@ private:
 	void fillChoices();
 	void refresh();
 	bool isWindows11() const;
+	// Whether the choice between one and two ways to start exists.
+	bool canLimitToBios() const;
+	bool canFixOldBios() const;
+	bool canValidateUefi(const WriteOptions &options) const;
+	bool canBeSilent(const WriteOptions &options) const;
 	QVector<QPair<QString, ToggleRow *>> windowsToggles() const;
 
 	ImageInfo mImage;
@@ -57,6 +62,7 @@ private:
 	ToggleRow *mRegion = nullptr;
 	ToggleRow *mNoBitLocker = nullptr;
 	ToggleRow *mRemoveExtras = nullptr;
+	ToggleRow *mSilentInstall = nullptr;
 
 	SegmentedControl *mLinuxMode = nullptr;
 	QLabel *mLinuxModeHint = nullptr;
@@ -69,12 +75,17 @@ private:
 	QLabel *mAdvancedSummary = nullptr;
 	QWidget *mLayoutFields = nullptr;
 	QComboBox *mScheme = nullptr;
+	bool mBiosOnly = false;
+	QWidget *mDriveView = nullptr;
+	ToggleRow *mOldBiosFixes = nullptr;
+	ToggleRow *mValidateUefi = nullptr;
 	QComboBox *mTarget = nullptr;
 	QLineEdit *mLabel = nullptr;
 	QComboBox *mFileSystem = nullptr;
 	QComboBox *mCluster = nullptr;
 	QComboBox *mBadBlocks = nullptr;
 	ToggleRow *mVerify = nullptr;
+	ToggleRow *mSkipUnused = nullptr;
 
 	// Created last, because creating them fills in the pointers above.
 	QWidget *mWindowsView;

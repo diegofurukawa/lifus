@@ -2,26 +2,30 @@
 #include "gui/ConfirmDialog.h"
 
 #include "core/Format.h"
+#include "gui/DeviceCard.h"
 #include "gui/Widgets.h"
 
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 namespace lifus {
 
-ConfirmDialog::ConfirmDialog(const DeviceInfo &device, const QString &action, QWidget *parent) :
+ConfirmDialog::ConfirmDialog(const QVector<DeviceInfo> &devices, const QString &action, bool silentInstall, QWidget *parent) :
 	QDialog(parent)
 {
-	setWindowTitle(tr("Erase the drive"));
+	const auto device = devices.value(0);
+	const auto several = devices.size() > 1;
+	setWindowTitle(several ? tr("Erase the drives") : tr("Erase the drive"));
 	setModal(true);
 	setMinimumWidth(460);
 
-	auto title = makeLabel(tr("Erase everything on %1?").arg(device.name), "pageTitle");
+	auto title = makeLabel(several ? tr("Erase everything on %1 drives?").arg(devices.size()) : tr("Erase everything on %1?").arg(device.name), "pageTitle");
 	title->setTextFormat(Qt::PlainText);
 	title->setWordWrap(true);
-	auto text = makeLabel(device.partitions.isEmpty() ? tr("The drive is empty.") :
+	auto text = makeLabel(!several && device.partitions.isEmpty() ? tr("The drive is empty.") :
 		tr("Everything stored here will be lost for good:"));
 	text->setWordWrap(true);
 
@@ -30,15 +34,29 @@ ConfirmDialog::ConfirmDialog(const DeviceInfo &device, const QString &action, QW
 	auto list = new QVBoxLayout(card);
 	list->setContentsMargins(16, 12, 16, 12);
 	list->setSpacing(8);
-	for (const auto &partition : device.partitions) {
+	const auto addRow = [list](const QString &name, const QString &detail) {
 		auto row = new QHBoxLayout;
-		auto name = makeLabel(partition.label.isEmpty() ? tr("Unnamed") : partition.label, "strong");
-		name->setTextFormat(Qt::PlainText);
-		row->addWidget(name, 1);
-		row->addWidget(makeLabel(tr("%1, %2", "size, file system").arg(humanSize(partition.size), partition.fileSystem), "muted"));
+		auto label = makeLabel(name, "strong");
+		label->setTextFormat(Qt::PlainText);
+		row->addWidget(label, 1);
+		row->addWidget(makeLabel(detail, "muted"));
 		list->addLayout(row);
+	};
+	if (several) {
+		for (const auto &one : devices) {
+			addRow(one.name, tr("%1, %2", "path, size").arg(one.path, humanSize(one.size, 0)));
+			auto contents = new ElidedLabel;
+			contents->setObjectName(QStringLiteral("muted"));
+			contents->setTextFormat(Qt::PlainText);
+			contents->setText(one.partitions.isEmpty() ? tr("The drive is empty.") : DeviceCard::contents(one));
+			list->addWidget(contents);
+		}
+	} else {
+		for (const auto &partition : device.partitions)
+			addRow(partition.label.isEmpty() ? tr("Unnamed") : partition.label,
+				tr("%1, %2", "size, file system").arg(humanSize(partition.size), partition.fileSystem));
 	}
-	card->setVisible(!device.partitions.isEmpty());
+	card->setVisible(several || !device.partitions.isEmpty());
 
 	auto cancel = makeButton(tr("Cancel"), "large");
 	auto confirm = makeButton(action, "danger");
@@ -57,26 +75,62 @@ ConfirmDialog::ConfirmDialog(const DeviceInfo &device, const QString &action, QW
 	layout->setSpacing(12);
 	layout->addWidget(title);
 	layout->addWidget(text);
-	layout->addWidget(card);
-	layout->addWidget(makeLabel(tr("Drive: %1, %2", "path, size").arg(device.path, humanSize(device.size, 0)), "muted"));
+	if (several) {
+		// A hub may hold more drives than fit on the screen.
+		auto scroll = new QScrollArea;
+		scroll->setWidgetResizable(true);
+		scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		scroll->setWidget(card);
+		scroll->setMinimumHeight(qMin(320, card->sizeHint().height() + 2));
+		layout->addWidget(scroll, 1);
+	} else {
+		layout->addWidget(card);
+		layout->addWidget(makeLabel(tr("Drive: %1, %2", "path, size").arg(device.path, humanSize(device.size, 0)), "muted"));
+	}
 
-	if (!device.removable) {
-		const auto required = requiredText(device);
+	QVector<ToggleRow *> promises;
+	if (silentInstall) {
+		auto warning = makeLabel(tr("This drive installs Windows without any question. It erases the disk of every PC that starts from it."), "dangerLabel");
+		warning->setWordWrap(true);
+		layout->addWidget(warning);
+		auto rows = new QVBoxLayout;
+		rows->setSpacing(6);
+		for (const auto &promise : {tr("I will disconnect every disk that must not be erased from the PC first"),
+				tr("I will not leave this drive plugged into a PC or lend it without a warning"),
+				tr("I know that the data on the PC cannot be recovered, and I take the responsibility")}) {
+			auto row = new ToggleRow(promise);
+			// A dialog does not ask its rows how high they get at this width.
+			row->setMinimumHeight(row->heightForWidth(minimumWidth() - 48));
+			rows->addWidget(row);
+			promises.append(row);
+		}
+		layout->addLayout(rows);
+	}
+	QLineEdit *input = nullptr;
+	const auto required = requiredText(device);
+	if (!several && !device.removable) {
 		auto question = makeLabel(tr("This is a hard drive, not a USB stick. To go on, type its name: %1").arg(required));
 		question->setTextFormat(Qt::PlainText);
 		question->setWordWrap(true);
-		auto input = new QLineEdit;
+		input = new QLineEdit;
 		input->setAccessibleName(tr("Name of the drive"));
 		layout->addWidget(question);
 		layout->addWidget(input);
-		confirm->setEnabled(false);
-		connect(input, &QLineEdit::textChanged, this, [confirm, required](const QString &typed) {
-			confirm->setEnabled(typed.trimmed() == required);
-		});
 		input->setFocus();
 	} else {
 		cancel->setFocus();
 	}
+	const auto check = [confirm, promises, input, required] {
+		auto agreed = !input || input->text().trimmed() == required;
+		for (const auto promise : promises)
+			agreed = agreed && promise->isChecked();
+		confirm->setEnabled(agreed);
+	};
+	for (const auto promise : qAsConst(promises))
+		connect(promise, &QCheckBox::toggled, this, check);
+	if (input)
+		connect(input, &QLineEdit::textChanged, this, check);
+	check();
 	layout->addSpacing(6);
 	layout->addLayout(buttons);
 }

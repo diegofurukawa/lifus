@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class QLabel;
+class QProgressBar;
 class QVBoxLayout;
 
 namespace lifus {
@@ -32,8 +33,11 @@ class ProgressPage : public QWidget
 	Q_OBJECT
 public:
 	explicit ProgressPage(QWidget *parent = nullptr);
-	void start(const QString &title, const DeviceInfo &device, const QVector<PlannedPartition> &plan, SourceKind kind);
+	void start(const QString &title, const QVector<DeviceInfo> &devices, const QVector<PlannedPartition> &plan, SourceKind kind);
 	void setProgress(const ProgressInfo &info);
+	// For one of several drives, by its path.
+	void setDriveProgress(const QString &drive, const ProgressInfo &info);
+	void setDriveResult(const QString &drive, bool success, const QString &text);
 
 private:
 	struct Step
@@ -43,17 +47,33 @@ private:
 		QLabel *name;
 		QLabel *detail;
 	};
+	// One of several drives. A single one shows its steps instead.
+	struct Drive
+	{
+		QString path;
+		QWidget *row;
+		IconLabel *icon;
+		QLabel *percent;
+		QLabel *detail;
+		QProgressBar *bar;
+	};
 	void createSteps(const QStringList &names);
+	void createDrives();
+	Drive *drive(const QString &path);
+	QStringList speedTexts(const ProgressInfo &info) const;
 	QString remainingTime(int seconds) const;
 
 	QLabel *mTitle;
 	QLabel *mDevice;
+	QWidget *mCard;
 	PartitionMap *mMap;
 	QLabel *mPercent;
 	QLabel *mSpeed;
 	QVBoxLayout *mStepsLayout;
 	QVector<Step> mSteps;
 	QStringList mStepNames;
+	QVector<DeviceInfo> mDevices;
+	QVector<Drive> mDrives;
 };
 
 } // namespace lifus

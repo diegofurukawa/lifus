@@ -11,10 +11,11 @@ Copyright: 2026 diegofurukawa
 License: GPL-3+
 
 Files: src/core/BootConfig.cpp src/core/ImageAnalyzer.cpp src/core/Unattend.cpp src/helper/Boot.cpp
+ src/helper/MediaCheck.cpp
 Copyright: 2011-2026 Pete Batard
  2026 diegofurukawa
 License: GPL-3+
-Comment: Follows iso.c, wue.c, dos_locale.c and format.c of Rufus, https://github.com/pbatard/rufus.
+Comment: Follows iso.c, wue.c, dos_locale.c, hash.c and format.c of Rufus, https://github.com/pbatard/rufus.
 
 Files: src/app/WindowsDownload.cpp
 Copyright: 2019-2026 Pete Batard
@@ -33,6 +34,11 @@ Copyright: 2014-2026 Pete Batard
 License: GPL-2+
 Comment: UEFI:NTFS, https://github.com/pbatard/uefi-ntfs, with the NTFS driver of ntfs-3g.
 
+Files: resources/boot/md5sum/*
+Copyright: 2023-2026 Pete Batard
+License: GPL-2+
+Comment: Taken from Rufus. Sources: https://github.com/pbatard/uefi-md5sum.
+
 Files: resources/boot/freedos/*
 Copyright: The FreeDOS project and contributors
 License: GPL-2+
@@ -43,7 +49,7 @@ Copyright: 2016-2024 The Inter Project Authors
 License: OFL-1.1
  See resources/fonts/Inter-LICENSE.txt or https://openfontlicense.org.
 
-Files: core.img boot.img
+Files: core.img core-small.img boot.img
 Copyright: Free Software Foundation, Inc.
 License: GPL-3+
 Comment: GRUB of Ubuntu 22.04, part of the program. Sources: https://packages.ubuntu.com/jammy/grub-pc-bin.

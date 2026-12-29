@@ -3,7 +3,6 @@
 
 #include "core/Format.h"
 
-#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFile>
 
@@ -179,6 +178,7 @@ void FileCopier::copyFile(const QByteArray &from, const QByteArray &root, const 
 	}
 	posix_fadvise(source.get(), 0, 0, POSIX_FADV_SEQUENTIAL);
 	QCryptographicHash hash(QCryptographicHash::Blake2b_256);
+	QCryptographicHash md5(QCryptographicHash::Md5);
 	quint64 size = 0;
 	for (;;) {
 		mReporter.checkCancelled();
@@ -188,6 +188,8 @@ void FileCopier::copyFile(const QByteArray &from, const QByteArray &root, const 
 		if (count == 0)
 			break;
 		hash.addData(mBuffer.get(), count);
+		if (mWantsMd5)
+			md5.addData(mBuffer.get(), count);
 		for (ssize_t part = 0; part < count;) {
 			const auto written = ::write(output.get(), mBuffer.get() + part, size_t(count - part));
 			if (written <= 0)
@@ -209,6 +211,8 @@ void FileCopier::copyFile(const QByteArray &from, const QByteArray &root, const 
 		mReporter.progress(double(mDone) / double(qMax<quint64>(mSize, 1)), name, mDone, mSize);
 	}
 	mHashes.insert(path, hash.result());
+	if (mWantsMd5)
+		mMd5.insert(path, md5.result());
 	mSizes.insert(path, size);
 }
 
@@ -222,7 +226,7 @@ void FileCopier::flush(const QByteArray &folder)
 		throw driveError(QStringLiteral("Write the last data"));
 }
 
-QByteArray FileCopier::hashFile(const QByteArray &path, bool isDrive)
+QByteArray FileCopier::hashFile(const QByteArray &path, bool isDrive, QCryptographicHash *md5)
 {
 	const Descriptor file(open(path.constData(), O_RDONLY | O_CLOEXEC));
 	if (!file.isValid())
@@ -240,6 +244,8 @@ QByteArray FileCopier::hashFile(const QByteArray &path, bool isDrive)
 		if (count == 0)
 			break;
 		hash.addData(mBuffer.get(), count);
+		if (md5)
+			md5->addData(mBuffer.get(), count);
 		if (isDrive) {
 			mDone += quint64(count);
 			mReporter.addBytes(quint64(count));
@@ -255,7 +261,11 @@ void FileCopier::record(const QString &root, const QByteArray &path)
 	struct stat info;
 	if (stat(full.constData(), &info) != 0)
 		throw driveError(QStringLiteral("Read ") + QString::fromLocal8Bit(path));
-	mHashes.insert(path, hashFile(full, false));
+	QCryptographicHash md5(QCryptographicHash::Md5);
+	mHashes.insert(path, hashFile(full, false, mWantsMd5 ? &md5 : nullptr));
+	if (mWantsMd5)
+		mMd5.insert(path, md5.result());
+	mChanged.insert(path);
 	mSizes.insert(path, quint64(info.st_size));
 }
 

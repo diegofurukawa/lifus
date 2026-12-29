@@ -7,12 +7,13 @@
 
 namespace lifus {
 
-// The last question before a drive is erased. A hard drive has to be confirmed by typing its name.
+// The last question before drives are erased. A hard drive has to be confirmed by typing its name.
+// A drive that later erases a PC by itself needs three more confirmations.
 class ConfirmDialog : public QDialog
 {
 	Q_OBJECT
 public:
-	ConfirmDialog(const DeviceInfo &device, const QString &action, QWidget *parent = nullptr);
+	ConfirmDialog(const QVector<DeviceInfo> &devices, const QString &action, bool silentInstall, QWidget *parent = nullptr);
 
 	// The text to type for a hard drive: the name of its largest partition or else the model.
 	static QString requiredText(const DeviceInfo &device);

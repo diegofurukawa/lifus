@@ -22,6 +22,13 @@ const QString Profile = QStringLiteral("606624d44113");
 const QString Instance = QStringLiteral("560dc9f3-1aa5-4a2f-b63c-9e18f8d0e175");
 const QString Connector = QStringLiteral("https://www.microsoft.com/software-download-connector/api/");
 const int Timeout = 30000;
+
+QString localeName()
+{
+	// The service has no answer for a system without a language.
+	const QLocale locale;
+	return locale.language() == QLocale::C ? QStringLiteral("en-US") : locale.name().replace(QLatin1Char('_'), QLatin1Char('-'));
+}
 const int X64 = 1;
 
 QUrl makeUrl(const QString &address, const QVector<QPair<QString, QString>> &values)
@@ -130,7 +137,7 @@ void WindowsDownload::fetchEdition(int index)
 	startSession([this, index](const QString &session) {
 		get(makeUrl(Connector + QStringLiteral("getskuinformationbyproductedition"), {{"profile", Profile},
 			{"productEditionId", QString::number(mRelease.editions[index])}, {"SKU", "undefined"}, {"friendlyFileName", "undefined"},
-			{"Locale", QLocale().name().replace(QLatin1Char('_'), QLatin1Char('-'))}, {"sessionID", session}}),
+			{"Locale", localeName()}, {"sessionID", session}}),
 			[this, index, session](const QByteArray &answer) {
 				QString error;
 				const auto languages = parseLanguages(answer, session, error);
@@ -202,7 +209,7 @@ void WindowsDownload::fetchLink(int index)
 	}
 	const auto offer = mLanguage.offers[index];
 	get(makeUrl(Connector + QStringLiteral("GetProductDownloadLinksBySku"), {{"profile", Profile}, {"productEditionId", "undefined"},
-		{"SKU", offer.first}, {"friendlyFileName", "undefined"}, {"Locale", QLocale().name().replace(QLatin1Char('_'), QLatin1Char('-'))},
+		{"SKU", offer.first}, {"friendlyFileName", "undefined"}, {"Locale", localeName()},
 		{"sessionID", offer.second}}), [this, index](const QByteArray &answer) {
 		QString error;
 		const auto url = parseLink(answer, error);

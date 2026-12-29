@@ -94,6 +94,32 @@ AlignedBuffer makeBuffer(size_t size)
 	return AlignedBuffer(static_cast<char *>(data));
 }
 
+ssize_t withRetries(Reporter &reporter, const QString &operation, const std::function<ssize_t()> &transfer)
+{
+	const auto MostRetries = 5;
+	const auto Pause = 100;
+	for (auto attempt = 1;; ++attempt) {
+		const auto count = transfer();
+		if (count >= 0)
+			return count;
+		const auto number = errno;
+		if (number == EINTR) {
+			--attempt;
+			continue;
+		}
+		if ((number != EIO && number != EBUSY) || attempt > MostRetries) {
+			errno = number;
+			return count;
+		}
+		reporter.log(QStringLiteral("%1: %2, trying again (%3 of %4)").arg(operation, QString::fromLocal8Bit(strerror(number)))
+			.arg(attempt).arg(MostRetries));
+		for (auto waited = 0; waited < Pause * attempt; waited += Pause) {
+			reporter.checkCancelled();
+			QThread::msleep(Pause);
+		}
+	}
+}
+
 int UserFiles::open(const QString &path, int flags, mode_t mode, dev_t &device)
 {
 	const AsUser user;

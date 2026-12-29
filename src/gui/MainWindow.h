@@ -33,11 +33,13 @@ public:
 	void showProgress();
 	void showSaving(const DeviceInfo &device);
 	void showAnalyzing(bool active);
-	// The drive the user agreed to erase.
-	DeviceInfo confirmedDevice() const { return mConfirmed; }
-	DeviceInfo selectedDevice() const;
+	// The drives the user agreed to erase.
+	const QVector<DeviceInfo> &confirmedDevices() const { return mConfirmed; }
+	QVector<DeviceInfo> selectedDevices() const;
 	const ImageInfo &image() const { return mImage; }
 	void setProgress(const ProgressInfo &info);
+	void setDriveProgress(const QString &drive, const ProgressInfo &info);
+	void setDriveResult(const QString &drive, bool success, const QString &text);
 	// After the user cancelled, until the result is there.
 	void showStopping();
 	void showResult(const ResultInfo &result);
@@ -75,7 +77,7 @@ private:
 	void arrangeCards();
 
 	ImageInfo mImage;
-	DeviceInfo mConfirmed;
+	QVector<DeviceInfo> mConfirmed;
 	QString mNotice;
 	bool mFailed = false;
 	bool mAnalyzing = false;

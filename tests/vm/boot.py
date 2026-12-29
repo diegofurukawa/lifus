@@ -8,7 +8,7 @@ Steps:   30           wait for 30 seconds
          keys:ret     press keys, separated by commas, e.g. keys:down,ret or keys:ctrl-alt-t
          text:abc     type a text
          still:60     wait until the screen did not change for 5 seconds, at most 60 seconds
-Options: --disk=file:size  adds an internal disk
+Options: --disk=file:size  --disk2=file:size  add internal disks
          --memory=4G  --tpm  --keep (changes to the drive are kept)  --internal (the drive is not on USB)
          --unplugged (starts from the internal disk without the drive)  --keep-vars
          --log=file        saves the serial console
@@ -51,11 +51,14 @@ class Machine:
 			snapshot = "off" if "keep" in options else "on"
 			command += ["-drive", f"if=none,id=stick,format=raw,file={drive},cache=unsafe,snapshot={snapshot}"]
 			command += ["-device", "ide-hd,drive=stick,bootindex=1" if "internal" in options else "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=1"]
-		if "disk" in options:
-			file, size = options["disk"].split(":")
+		for number, name in enumerate(("disk", "disk2")):
+			if name not in options:
+				continue
+			file, size = options[name].split(":")
 			if not os.path.exists(file):
 				subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", file, size], check=True)
-			command += ["-drive", f"if=none,id=disk,format=qcow2,file={file},cache=unsafe", "-device", "ide-hd,drive=disk,bootindex=2"]
+			command += ["-drive", f"if=none,id={name},format=qcow2,file={file},cache=unsafe",
+				"-device", f"ide-hd,bus=ide.{number},drive={name},bootindex={2 + number}"]
 		self.process = subprocess.Popen(command)
 		for _ in range(100):
 			try:

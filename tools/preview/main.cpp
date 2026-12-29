@@ -3,13 +3,16 @@
 // Usage: lifus-preview [state] [--dark|--light] [--lang en] [--size WxH] [--shot file.png]
 #include "core/Format.h"
 #include "gui/ConfirmDialog.h"
+#include "gui/DeviceCard.h"
 #include "gui/MainWindow.h"
 #include "gui/OptionsCard.h"
 #include "gui/Theme.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QLineEdit>
 #include <QMenu>
+#include <QPushButton>
 #include <QTimer>
 #include <QTranslator>
 
@@ -20,6 +23,11 @@ namespace {
 DeviceInfo stick()
 {
 	return {"/dev/sdx", "Kingston DataTraveler 3.0", 32 * GB, true, {{"FOTOS", "exFAT", 32 * GB}}, {}, 0};
+}
+
+DeviceInfo secondStick()
+{
+	return {"/dev/sdz", "SanDisk Ultra USB 3.0", 16 * GB, true, {}, {}, 0};
 }
 
 DeviceInfo hardDrive()
@@ -36,6 +44,7 @@ ImageInfo windowsImage()
 	image.size = 8172068864;
 	image.canRunFromDrive = true;
 	image.windowsBuild = 26200;
+	image.windowsLanguage = "pt-BR";
 	image.windowsInstallFile = "sources/install.wim";
 	image.windowsEditions = {{1, "Windows 11 Home", 14 * GB}, {6, "Windows 11 Pro", 15 * GB}};
 	return image;
@@ -126,7 +135,7 @@ int main(int argc, char **argv)
 	});
 
 	QWidget *target = &window;
-	if (QStringList({"windows", "togo", "advanced", "writing", "done", "error", "confirm", "confirm-hdd"}).contains(state))
+	if (QStringList({"windows", "togo", "advanced", "writing", "done", "error", "confirm", "confirm-hdd", "confirm-silent", "confirm-several", "silent", "several", "writing-several"}).contains(state))
 		window.setImage(windowsImage());
 	if (state == "linux") {
 		window.setImage(linuxImage());
@@ -153,9 +162,39 @@ int main(int argc, char **argv)
 		window.showResult(success());
 	if (state == "error")
 		window.showResult(failure());
+	if (state == "silent") {
+		// The switches are found by their places, like a user would.
+		for (auto toggle : window.options()->findChildren<ToggleRow *>()) {
+			if (toggle->text() == OptionsCard::tr("Create a local account") || toggle->text() == OptionsCard::tr("Use the language and time zone of this PC"))
+				toggle->setChecked(true);
+		}
+		window.options()->findChild<QLineEdit *>()->setText("Maria");
+		for (auto toggle : window.options()->findChildren<ToggleRow *>()) {
+			if (toggle->text() == OptionsCard::tr("Erase the PC and install without any question"))
+				toggle->setChecked(true);
+		}
+	}
+	if (state == "several" || state == "writing-several") {
+		window.setDevices({stick(), secondStick()});
+		for (auto button : window.findChildren<QPushButton *>()) {
+			if (button->text() == DeviceCard::tr("Write to several"))
+				button->setChecked(true);
+		}
+		for (auto toggle : window.findChildren<ToggleRow *>()) {
+			if (toggle->text().contains("/dev/sd"))
+				toggle->setChecked(true);
+		}
+	}
+	if (state == "writing-several") {
+		window.showProgress();
+		window.setDriveProgress(stick().path, writing());
+		window.setDriveResult(secondStick().path, false, MainWindow::tr("The drive stopped responding. It is incomplete and cannot start a PC."));
+	}
 	window.show();
 
-	ConfirmDialog dialog(state == "confirm-hdd" ? hardDrive() : stick(), MainWindow::tr("Erase and write"), &window);
+	const auto confirmed = state == "confirm-hdd" ? QVector<DeviceInfo> {hardDrive()} :
+		state == "confirm-several" ? QVector<DeviceInfo> {stick(), secondStick()} : QVector<DeviceInfo> {stick()};
+	ConfirmDialog dialog(confirmed, MainWindow::tr("Erase and write"), state == "confirm-silent", &window);
 	if (state.startsWith("confirm")) {
 		dialog.show();
 		target = &dialog;

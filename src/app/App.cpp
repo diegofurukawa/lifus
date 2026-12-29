@@ -72,6 +72,7 @@ App::App() :
 	});
 	connect(&mHelper, &Helper::log, this, &App::log);
 	connect(&mHelper, &Helper::progress, this, &App::showProgress);
+	connect(&mHelper, &Helper::driveFinished, this, &App::driveFinished);
 	connect(&mHelper, &Helper::finished, this, &App::finished);
 
 	createWindow();
@@ -255,12 +256,17 @@ void App::log(const QString &text)
 void App::write()
 {
 	Job job;
-	job.device = mWindow->confirmedDevice();
+	const auto &devices = mWindow->confirmedDevices();
+	job.device = devices.value(0);
+	if (devices.size() > 1)
+		job.devices = devices;
 	job.allowHardDrive = !job.device.removable;
 	job.image = mWindow->image();
 	job.options = mWindow->options()->options();
 	if (job.image.kind == SourceKind::Windows)
 		job.unattend = createUnattend(job.options.windows, job.image, Region::ofThisPc());
+	if (job.options.windows.silentInstall)
+		job.diskCheck = createDiskCheck();
 	if (job.image.kind == SourceKind::FreeDos)
 		job.dosKeyboard = dosKeyboard();
 	saveSettings();
@@ -270,9 +276,14 @@ void App::write()
 
 void App::saveDrive()
 {
-	const auto device = mWindow->selectedDevice();
+	const auto devices = mWindow->selectedDevices();
+	const auto device = devices.value(0);
 	if (mHelper.isRunning())
 		return;
+	if (devices.size() > 1) {
+		tellUser(mWindow.get(), tr("More than one drive is chosen"), tr("Only one drive can be saved at a time. Choose it in the window."));
+		return;
+	}
 	if (device.size == 0) {
 		tellUser(mWindow.get(), tr("No drive is chosen"), tr("Plug in the drive you want to save and choose it in the window."));
 		return;
@@ -301,6 +312,8 @@ void App::run(const Job &job)
 {
 	mJob = job;
 	mPercent = 0;
+	mPercents.clear();
+	mOutcomes.clear();
 	mWatcher.setPaused(true);
 	mWindow->setProgress({{tr("Waiting for the password")}, 0, 0, {}, 0, -1});
 	mHelper.run(job);
@@ -311,8 +324,20 @@ void App::showProgress(const HelperProgress &progress)
 	QStringList names;
 	for (const auto &step : progress.steps)
 		names.append(stepName(step, mJob));
-	mPercent = int(progress.value * 100);
-	mWindow->setProgress({names, progress.step, progress.value, progress.detail, progress.speed, progress.secondsLeft, progress.done, progress.total});
+	const ProgressInfo info {names, progress.step, progress.value, progress.detail, progress.speed, progress.secondsLeft, progress.done, progress.total};
+	if (progress.drive.isEmpty()) {
+		mPercent = int(progress.value * 100);
+		mWindow->setProgress(info);
+	} else {
+		mPercents[progress.drive] = int(progress.value * 100);
+		mWindow->setDriveProgress(progress.drive, info);
+	}
+}
+
+void App::driveFinished(const QString &drive, const HelperError &error)
+{
+	mOutcomes.insert(drive, error);
+	mWindow->setDriveResult(drive, error.code.isEmpty(), driveResult(mJob, drive, error, mPercents.value(drive)));
 }
 
 void App::finished(const HelperError &error)
@@ -324,7 +349,8 @@ void App::finished(const HelperError &error)
 	if (error.code == QLatin1String("not-authorized"))
 		mWindow->showSetup(tr("The password was not given. Nothing was changed."));
 	else
-		mWindow->showResult(error.code.isEmpty() ? successMessage(mJob) : errorMessage(mJob, error, mPercent));
+		mWindow->showResult(!error.code.isEmpty() ? errorMessage(mJob, error, mPercent) :
+			mOutcomes.isEmpty() ? successMessage(mJob) : severalMessage(mJob, mOutcomes, mPercents));
 	QApplication::alert(mWindow.get());
 }
 
@@ -339,6 +365,7 @@ bool App::confirmCancel()
 	if (mQuestion)
 		return false;
 	MessageDialog question(tr("Stop now?"), mJob.action == Job::Action::Save ? tr("The unfinished file will be removed.") :
+		mJob.devices.size() > 1 ? tr("The drives that are not finished will be incomplete. You can write or format them again later.") :
 		tr("The drive will be incomplete. You can write or format it again later."), tr("Stop"), mWindow.get());
 	mQuestion = &question;
 	return question.exec() == QDialog::Accepted;
@@ -346,35 +373,45 @@ bool App::confirmCancel()
 
 void App::eject()
 {
-	// Only the drive that was written, not one that took its place.
-	QStringList partitions;
-	auto found = false;
-	const auto disks = Devices::read();
-	for (const auto &disk : disks) {
-		if (disk.info.path == mJob.device.path && disk.info.sequence == mJob.device.sequence) {
-			found = true;
-			partitions = disk.nodes;
-		}
+	QVector<DeviceInfo> written;
+	if (mOutcomes.isEmpty())
+		written.append(mJob.device);
+	for (const auto &device : qAsConst(mJob.devices)) {
+		if (mOutcomes.contains(device.path) && mOutcomes.value(device.path).code.isEmpty())
+			written.append(device);
 	}
 	const auto udisks = QStandardPaths::findExecutable(QStringLiteral("udisksctl"));
-	auto worked = !found;
-	QString error;
-	if (found && !udisks.isEmpty()) {
-		QApplication::setOverrideCursor(Qt::WaitCursor);
-		for (const auto &partition : qAsConst(partitions)) {
-			// Fails for everything that is not mounted, which does not matter.
-			if (partition != mJob.device.path)
-				runQuietly(udisks, {QStringLiteral("unmount"), QStringLiteral("-b"), partition}, worked);
+	const auto disks = Devices::read();
+	QStringList left;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	for (const auto &device : qAsConst(written)) {
+		for (const auto &disk : disks) {
+			// Only the drive that was written, not one that took its place.
+			if (disk.info.path != device.path || disk.info.sequence != device.sequence)
+				continue;
+			auto worked = false;
+			QString error = QStringLiteral("udisksctl is missing");
+			if (!udisks.isEmpty()) {
+				for (const auto &partition : disk.nodes) {
+					// Fails for everything that is not mounted, which does not matter.
+					if (partition != device.path)
+						runQuietly(udisks, {QStringLiteral("unmount"), QStringLiteral("-b"), partition}, worked);
+				}
+				error = runQuietly(udisks, {QStringLiteral("power-off"), QStringLiteral("-b"), device.path}, worked);
+			}
+			if (!worked) {
+				left.append(device.path);
+				log(QStringLiteral("Eject %1: %2").arg(device.path, error));
+			}
 		}
-		error = runQuietly(udisks, {QStringLiteral("power-off"), QStringLiteral("-b"), mJob.device.path}, worked);
-		QApplication::restoreOverrideCursor();
 	}
-	if (worked) {
-		mWindow->showSetup(tr("You can unplug the drive now."));
+	QApplication::restoreOverrideCursor();
+	if (left.isEmpty()) {
+		mWindow->showSetup(written.size() > 1 ? tr("You can unplug the drives now.") : tr("You can unplug the drive now."));
 		return;
 	}
-	log(QStringLiteral("Eject: ") + error);
-	tellUser(mWindow.get(), tr("The drive was not ejected"), tr("Close the folders and programs that use it, or eject it in the file manager."));
+	const auto text = tr("Close the folders and programs that use it, or eject it in the file manager.");
+	tellUser(mWindow.get(), tr("The drive was not ejected"), written.size() > 1 ? left.join(QStringLiteral(", ")) + QStringLiteral(". ") + text : text);
 }
 
 bool App::eventFilter(QObject *watched, QEvent *event)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Creates jobs for the helper on the command line, for the tests in a virtual machine.
 // Usage: lifus-job inspect <image>...
-//        lifus-job <image|format|freedos|save> <device> [name=value]...
+//        lifus-job <image|format|freedos|save> <device>[,<device>...] [name=value]...
 #include "core/Devices.h"
 #include "core/ImageAnalyzer.h"
 #include "core/Job.h"
@@ -36,10 +36,16 @@ int main(int argc, char **argv)
 
 	const auto what = arguments.value(0);
 	Job job;
-	for (const auto &disk : Devices::read()) {
-		if (disk.info.path == arguments.value(1))
-			job.device = disk.info;
+	const auto disks = Devices::read();
+	for (const auto &path : arguments.value(1).split(',')) {
+		for (const auto &disk : disks) {
+			if (disk.info.path == path)
+				job.devices.append(disk.info);
+		}
 	}
+	job.device = job.devices.value(0);
+	if (job.devices.size() < 2)
+		job.devices.clear();
 	if (what == QLatin1String("format")) {
 		job.image.kind = SourceKind::Format;
 	} else if (what == QLatin1String("freedos")) {
@@ -81,6 +87,16 @@ int main(int argc, char **argv)
 			options.badBlockPasses = value.toInt();
 		else if (name == "verify")
 			options.verify = on;
+		else if (name == "skip")
+			options.skipUnused = on;
+		else if (name == "validate")
+			options.validateUefi = on;
+		else if (name == "silent")
+			options.windows.silentInstall = on;
+		else if (name == "biosonly")
+			options.biosOnly = on;
+		else if (name == "oldbios")
+			options.oldBiosFixes = on;
 		else if (name == "bypass")
 			options.windows.bypassRequirements = on;
 		else if (name == "noaccount")
@@ -110,6 +126,8 @@ int main(int argc, char **argv)
 	}
 	if (job.image.kind == SourceKind::Windows)
 		job.unattend = createUnattend(options.windows, job.image, region);
+	if (options.windows.silentInstall)
+		job.diskCheck = createDiskCheck();
 	puts(job.toJson().constData());
 	return 0;
 }

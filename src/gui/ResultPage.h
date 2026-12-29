@@ -21,6 +21,8 @@ struct ResultInfo
 	QStringList list;
 	// Numbers the list, for steps that follow each other.
 	bool ordered = false;
+	// Some of several drives are ready, others failed.
+	bool partial = false;
 };
 
 class ResultPage : public QWidget

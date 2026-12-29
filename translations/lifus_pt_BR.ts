@@ -378,6 +378,47 @@
             <source>Write the files to the drive</source>
             <translation>Gravar os arquivos no pendrive</translation>
         </message>
+        <message>
+            <source>On a PC with UEFI it checks its files first, so the start takes longer.</source>
+            <translation>Em um PC com UEFI, ele confere os arquivos antes, então demora mais para iniciar.</translation>
+        </message>
+        <message>
+            <source>Careful: it erases the disk of the PC without asking. Disconnect the other disks first.</source>
+            <translation>Cuidado: ele apaga o disco do PC sem perguntar. Desconecte antes os outros discos.</translation>
+        </message>
+        <message>
+            <source>Ready</source>
+            <translation>Pronto</translation>
+        </message>
+        <message>
+            <source>%1 drives are ready</source>
+            <translation>%1 pendrives estão prontos</translation>
+        </message>
+        <message>
+            <source>The drives are incomplete. Write or format them again before you use them.</source>
+            <translation>Os pendrives estão incompletos. Grave ou formate de novo antes de usar.</translation>
+        </message>
+        <message>
+            <source>%1 of %2 drives are ready</source>
+            <translation>%1 de %2 pendrives estão prontos</translation>
+        </message>
+        <message>
+            <source>No drive is ready</source>
+            <translation>Nenhum pendrive ficou pronto</translation>
+        </message>
+        <message>
+            <source>You can use the ones that are ready. Write or format the others again.</source>
+            <translation>Você pode usar os que estão prontos. Grave ou formate os outros de novo.</translation>
+        </message>
+        <message>
+            <source>Drives</source>
+            <translation>Pendrives</translation>
+        </message>
+        <message>
+            <source>%1 (%2): %3</source>
+            <comment>name (path): result</comment>
+            <translation>%1 (%2): %3</translation>
+        </message>
     </context>
     <context>
         <name>Unattend</name>
@@ -396,6 +437,22 @@
         <message>
             <source>The account name cannot end with a dot.</source>
             <translation>O nome da conta não pode terminar com ponto.</translation>
+        </message>
+        <message>
+            <source>Windows was not installed and nothing was erased.</source>
+            <translation>O Windows não foi instalado e nada foi apagado.</translation>
+        </message>
+        <message>
+            <source>The silent installation needs a PC with exactly one disk.</source>
+            <translation>A instalação silenciosa exige um PC com exatamente um disco.</translation>
+        </message>
+        <message>
+            <source>Disconnect the other disks, USB drives and memory cards, then start again.</source>
+            <translation>Desconecte os outros discos, pendrives e cartões de memória e inicie de novo.</translation>
+        </message>
+        <message>
+            <source>Press any key to turn the PC off.</source>
+            <translation>Pressione uma tecla para desligar o PC.</translation>
         </message>
     </context>
     <context>
@@ -499,6 +556,22 @@
             <source>Close the folders and programs that use it, or eject it in the file manager.</source>
             <translation>Feche as pastas e os programas que o usam ou ejete pelo gerenciador de arquivos.</translation>
         </message>
+        <message>
+            <source>More than one drive is chosen</source>
+            <translation>Há mais de um pendrive escolhido</translation>
+        </message>
+        <message>
+            <source>Only one drive can be saved at a time. Choose it in the window.</source>
+            <translation>Só é possível salvar um pendrive por vez. Escolha-o na janela.</translation>
+        </message>
+        <message>
+            <source>The drives that are not finished will be incomplete. You can write or format them again later.</source>
+            <translation>Os pendrives que não terminaram ficarão incompletos. Você pode gravar ou formatar de novo depois.</translation>
+        </message>
+        <message>
+            <source>You can unplug the drives now.</source>
+            <translation>Você já pode desconectar os pendrives.</translation>
+        </message>
     </context>
     <context>
         <name>lifus::ChecksumDialog</name>
@@ -587,6 +660,35 @@
             <source>Name of the drive</source>
             <translation>Nome do disco</translation>
         </message>
+        <message>
+            <source>Erase the drives</source>
+            <translation>Apagar os pendrives</translation>
+        </message>
+        <message>
+            <source>Erase everything on %1 drives?</source>
+            <translation>Apagar tudo em %1 pendrives?</translation>
+        </message>
+        <message>
+            <source>%1, %2</source>
+            <comment>path, size</comment>
+            <translation>%1, %2</translation>
+        </message>
+        <message>
+            <source>This drive installs Windows without any question. It erases the disk of every PC that starts from it.</source>
+            <translation>Este pendrive instala o Windows sem perguntar nada. Ele apaga o disco de todo PC que iniciar por ele.</translation>
+        </message>
+        <message>
+            <source>I will disconnect every disk that must not be erased from the PC first</source>
+            <translation>Vou desconectar antes do PC todos os discos que não podem ser apagados</translation>
+        </message>
+        <message>
+            <source>I will not leave this drive plugged into a PC or lend it without a warning</source>
+            <translation>Não vou deixar este pendrive conectado a um PC nem emprestá-lo sem avisar</translation>
+        </message>
+        <message>
+            <source>I know that the data on the PC cannot be recovered, and I take the responsibility</source>
+            <translation>Sei que os dados do PC não poderão ser recuperados e assumo a responsabilidade</translation>
+        </message>
     </context>
     <context>
         <name>lifus::DeviceCard</name>
@@ -639,6 +741,22 @@
         <message>
             <source>After formatting</source>
             <translation>Depois de formatar</translation>
+        </message>
+        <message>
+            <source>Write to several</source>
+            <translation>Gravar em vários</translation>
+        </message>
+        <message>
+            <source>Writes the same to more than one USB stick at a time</source>
+            <translation>Grava o mesmo conteúdo em mais de um pendrive ao mesmo tempo</translation>
+        </message>
+        <message>
+            <source>Write to one</source>
+            <translation>Gravar em um só</translation>
+        </message>
+        <message>
+            <source>The drives are empty</source>
+            <translation>Os pendrives estão vazios</translation>
         </message>
     </context>
     <context>
@@ -973,6 +1091,30 @@
             <source>Write the files to the drive</source>
             <translation>Gravar os arquivos no pendrive</translation>
         </message>
+        <message>
+            <source>Formatting the drives</source>
+            <translation>Formatando os pendrives</translation>
+        </message>
+        <message>
+            <source>Stopping… Do not unplug the drives</source>
+            <translation>Parando… Não desconecte os pendrives</translation>
+        </message>
+        <message>
+            <source>Do not unplug the drives</source>
+            <translation>Não desconecte os pendrives</translation>
+        </message>
+        <message>
+            <source>Eject drives</source>
+            <translation>Ejetar pendrives</translation>
+        </message>
+        <message>
+            <source>Format drives</source>
+            <translation>Formatar pendrives</translation>
+        </message>
+        <message>
+            <source>Write drives</source>
+            <translation>Gravar pendrives</translation>
+        </message>
     </context>
     <context>
         <name>lifus::MessageDialog</name>
@@ -1054,10 +1196,6 @@
         <message>
             <source>Space that keeps files and settings between restarts</source>
             <translation>Espaço que guarda arquivos e configurações entre reinícios</translation>
-        </message>
-        <message>
-            <source>Follows the partition scheme</source>
-            <translation>Acompanha o esquema de partição</translation>
         </message>
         <message>
             <source>Automatic</source>
@@ -1175,6 +1313,62 @@
             <source>Windows To Go needs a drive with at least %1</source>
             <translation>O Windows To Go precisa de um pendrive de pelo menos %1</translation>
         </message>
+        <message>
+            <source>Erase the PC and install without any question</source>
+            <translation>Apagar o PC e instalar sem perguntar nada</translation>
+        </message>
+        <message>
+            <source>Follows the partition scheme. With MBR, a Windows drive can be limited to BIOS for old PCs.</source>
+            <translation>Depende do esquema de partição. Com MBR, um pendrive do Windows pode ser só para BIOS, para PCs antigos.</translation>
+        </message>
+        <message>
+            <source>Fixes for old BIOSes</source>
+            <translation>Correções para BIOS antigo</translation>
+        </message>
+        <message>
+            <source>Advanced drive properties</source>
+            <translation>Propriedades avançadas do drive</translation>
+        </message>
+        <message>
+            <source>Check the files at each start (UEFI)</source>
+            <translation>Conferir os arquivos a cada início (UEFI)</translation>
+        </message>
+        <message>
+            <source>Skip the free space of the image</source>
+            <translation>Pular o espaço sem uso da imagem</translation>
+        </message>
+        <message>
+            <source>Faster. Old data of the drive may remain in the places that the image does not use.</source>
+            <translation>Mais rápido. Dados antigos do pendrive podem permanecer nos lugares que a imagem não usa.</translation>
+        </message>
+        <message>
+            <source>The PC that starts from this drive loses everything on its disk, without a warning.</source>
+            <translation>O PC que iniciar por este pendrive perde tudo o que há no disco, sem aviso.</translation>
+        </message>
+        <message>
+            <source>Needs a local account with a name, the language of this PC, no data collection, and GPT under Advanced</source>
+            <translation>Exige uma conta local com nome, o idioma deste PC, a coleta de dados desativada e GPT em Avançado</translation>
+        </message>
+        <message>
+            <source>Only BIOS (old PC)</source>
+            <translation>Só BIOS (PC antigo)</translation>
+        </message>
+        <message>
+            <source>Starts the partition earlier and adds a hidden one. Try this if an old PC does not find the drive.</source>
+            <translation>Começa a partição mais cedo e cria outra, oculta. Tente isto se um PC antigo não encontrar o pendrive.</translation>
+        </message>
+        <message>
+            <source>Needs the partition scheme MBR and an image that starts on BIOS</source>
+            <translation>Exige o esquema de partição MBR e uma imagem que inicie em BIOS</translation>
+        </message>
+        <message>
+            <source>Finds damaged files before the system starts. The start takes longer.</source>
+            <translation>Encontra arquivos danificados antes de o sistema iniciar. O início demora mais.</translation>
+        </message>
+        <message>
+            <source>Needs a drive that starts on UEFI</source>
+            <translation>Exige um pendrive que inicie em UEFI</translation>
+        </message>
     </context>
     <context>
         <name>lifus::PartitionMap</name>
@@ -1250,6 +1444,10 @@
         <message>
             <source>%1 of %2</source>
             <translation>%1 de %2</translation>
+        </message>
+        <message>
+            <source>%1 drives at the same time</source>
+            <translation>%1 pendrives ao mesmo tempo</translation>
         </message>
     </context>
     <context>

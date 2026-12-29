@@ -6,6 +6,7 @@
 #include "core/Format.h"
 #include "core/Paths.h"
 #include "helper/Boot.h"
+#include "helper/MediaCheck.h"
 #include "helper/Raw.h"
 #include "helper/Stage.h"
 #include "helper/Windows.h"
@@ -24,6 +25,8 @@ namespace lifus {
 namespace {
 
 const quint64 Alignment = MiB;
+// Where a drive starts for old BIOSes, like Rufus does. The start of 63 sectors is doubled, because GRUB does not fit otherwise.
+const quint64 EarlyStart = 64 * 1024;
 const quint64 EfiSize = 260 * MiB;
 const quint64 ReservedSize = 16 * MiB;
 
@@ -109,7 +112,7 @@ private:
 		if (passes > 0)
 			searchBadBlocks(target, passes, mReporter);
 		if (raw)
-			writeRaw(target, mImage.get(), verify, mReporter);
+			writeRaw(target, mImage.get(), mJob.options.skipUnused, verify, mReporter);
 		else if (toGo)
 			writeWindowsToGo(target);
 		else
@@ -216,7 +219,7 @@ private:
 	// Prepares a place for the files on this PC. Without one, collecting and copying are the same step.
 	std::unique_ptr<Stage> createStage(const Target &target, quint64 partitionSize, quint64 dataSize)
 	{
-		auto stage = Stage::create(mReporter, partitionSize, dataSize, target.sectorSize());
+		auto stage = Stage::create(mReporter, partitionSize, dataSize, target.sectorSize(), mJob.simultaneous);
 		if (stage)
 			return stage;
 		double weight = 0;
@@ -241,15 +244,24 @@ private:
 		const auto &options = mJob.options;
 		const auto isMbr = options.scheme == PartitionScheme::Mbr;
 		const auto isFormat = kind == SourceKind::Format;
-		const auto needsUefiNtfs = !isFormat && options.fileSystem == FileSystem::Ntfs;
+		const auto needsUefiNtfs = !isFormat && options.fileSystem == FileSystem::Ntfs && !(isMbr && options.biosOnly);
+		const auto fixesBios = isMbr && !isFormat && options.oldBiosFixes && target.sectorSize() == 512;
+		// The menus of Linux need the large loader.
+		const auto smallLoader = fixesBios && (kind == SourceKind::Windows || kind == SourceKind::FreeDos);
+		if (options.oldBiosFixes && !fixesBios)
+			mReporter.log(QStringLiteral("The fixes for old BIOSes do not apply to this drive"));
 		const auto persistence = kind == SourceKind::Linux ? options.persistence / Alignment * Alignment : 0;
 		if (isFormat)
 			mReporter.begin(QStringLiteral("format"));
 
+		// The answer file recognizes the drive by its second partition, and the check stops on PCs with several disks.
+		if (kind == SourceKind::Windows && options.windows.silentInstall && (isMbr || !needsUefiNtfs || mJob.diskCheck.isEmpty()))
+			throw makeError("internal", QStringLiteral("A silent installation needs GPT, the UEFI:NTFS partition and the check of the disks"));
+
 		target.wipe();
-		const auto start = Alignment;
+		const auto start = smallLoader ? EarlyStart : Alignment;
 		const auto end = usableEnd(target);
-		const auto reserved = (needsUefiNtfs ? Alignment : 0) + persistence;
+		const auto reserved = (needsUefiNtfs ? Alignment : 0) + persistence + (fixesBios ? Alignment : 0);
 		if (end < start + reserved + 40 * MiB)
 			throw makeError("too-large", QStringLiteral("The drive is too small"));
 		const auto mainSize = end - start - reserved;
@@ -260,6 +272,8 @@ private:
 			partitions.append({Type::UefiNtfs, start + mainSize, Alignment, QStringLiteral("UEFI:NTFS")});
 		else if (persistence > 0)
 			partitions.append({Type::Linux, start + mainSize, persistence, QStringLiteral("Persistence")});
+		if (fixesBios)
+			partitions.append({Type::Compatibility, end - Alignment, Alignment, QStringLiteral("BIOS Compatibility")});
 		target.createPartitions(options.scheme, partitions);
 		mReporter.checkCancelled();
 		// FreeDOS is small enough to go straight to the drive.
@@ -270,7 +284,7 @@ private:
 		if (needsUefiNtfs)
 			writeUefiNtfs(target, start + mainSize);
 		if (isMbr && !isFormat)
-			installBiosLoader(target);
+			installBiosLoader(target, smallLoader);
 		if (isFormat) {
 			target.sync();
 			return;
@@ -278,6 +292,8 @@ private:
 
 		WorkFolder folder;
 		FileCopier files(mReporter, partition, bool(stage));
+		if (options.validateUefi)
+			files.collectMd5();
 		const auto targetFolder = folder.create(QStringLiteral("drive"));
 		auto drive = mountTarget(partition, options.fileSystem, targetFolder, false);
 		mReporter.begin(stage ? QStringLiteral("collect") : QStringLiteral("copy"));
@@ -302,6 +318,8 @@ private:
 			if (persistence > 0)
 				createPersistence(mJob, target.partition(2), folder, mReporter);
 		}
+		if (options.validateUefi && kind != SourceKind::FreeDos)
+			addMediaCheck(drive.path(), files, mReporter);
 		drive.unmount();
 		if (stage) {
 			if (compact > 0)

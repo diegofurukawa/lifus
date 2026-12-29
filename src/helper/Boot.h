@@ -10,7 +10,8 @@ namespace lifus {
 QByteArray bootResource(const QString &name);
 
 // Installs the boot loader for PCs with BIOS in front of the first partition of an MBR drive.
-void installBiosLoader(Target &target);
+// The small one only starts Windows and FreeDOS, but leaves room for a partition at 64 KB.
+void installBiosLoader(Target &target, bool isSmall);
 // Writes the partition that lets UEFI start from NTFS.
 void writeUefiNtfs(Target &target, quint64 offset);
 

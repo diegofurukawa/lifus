@@ -61,11 +61,11 @@ QByteArray bootResource(const QString &name)
 	return file.readAll();
 }
 
-void installBiosLoader(Target &target)
+void installBiosLoader(Target &target, bool isSmall)
 {
 	auto sector = target.read(0, 512);
 	const auto loader = bootResource(QStringLiteral("boot.img"));
-	const auto core = bootResource(QStringLiteral("core.img"));
+	const auto core = bootResource(isSmall ? QStringLiteral("core-small.img") : QStringLiteral("core.img"));
 	// The rest of the sector is the partition table.
 	sector.replace(0, 440, loader.left(440));
 	// Some BIOS report the wrong drive number. This makes the loader correct it, like grub-install does.

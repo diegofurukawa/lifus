@@ -46,7 +46,7 @@ void ResultPage::setResult(const ResultInfo &result)
 	if (result.success)
 		mIcon->setIcon(QStringLiteral("check"), IconLabel::Tone::Success);
 	else
-		mIcon->setIcon(QStringLiteral("alert"), IconLabel::Tone::Danger);
+		mIcon->setIcon(QStringLiteral("alert"), result.partial ? IconLabel::Tone::Warning : IconLabel::Tone::Danger);
 	mTitle->setText(result.title);
 	mMessage->setText(result.message);
 	mListTitle->setText(result.listTitle);

@@ -54,6 +54,8 @@ QString partitionType(PartitionSpec::Type type, PartitionScheme scheme)
 	case PartitionSpec::Type::UefiNtfs: return gpt ? QStringLiteral("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7") : QStringLiteral("ef");
 	case PartitionSpec::Type::Efi: return gpt ? QStringLiteral("C12A7328-F81F-11D2-BA4B-00A0C93EC93B") : QStringLiteral("ef");
 	case PartitionSpec::Type::Reserved: return gpt ? QStringLiteral("E3C9E316-0B5C-4DB8-817D-F92DF00215AE") : QStringLiteral("7");
+	// Only used with MBR, for old BIOSes. No system knows this type, so nobody tries to open it.
+	case PartitionSpec::Type::Compatibility: return QStringLiteral("ea");
 	case PartitionSpec::Type::Linux: return gpt ? QStringLiteral("0FC63DAF-8483-4772-8E79-3D69D8477DE4") : QStringLiteral("83");
 	}
 	return {};
@@ -177,19 +179,29 @@ Descriptor Target::openExclusive(int flags) const
 
 void Target::write(quint64 offset, const QByteArray &data)
 {
-	for (qint64 done = 0; done < data.size();) {
-		const auto count = pwrite(mDevice.get(), data.constData() + done, size_t(data.size() - done), off_t(offset) + done);
-		if (count <= 0)
-			throw driveError(QStringLiteral("Write at %1").arg(offset));
-		done += count;
-	}
+	const auto operation = QStringLiteral("Write at %1").arg(offset);
+	// The cache accepts everything, and only the first sync tells about an error. So both are repeated together.
+	const auto result = withRetries(mReporter, operation, [&]() -> ssize_t {
+		for (qint64 done = 0; done < data.size();) {
+			const auto count = pwrite(mDevice.get(), data.constData() + done, size_t(data.size() - done), off_t(offset) + done);
+			if (count == 0)
+				errno = ENOSPC;
+			if (count <= 0)
+				return -1;
+			done += count;
+		}
+		return fdatasync(mDevice.get());
+	});
+	if (result < 0)
+		throw driveError(operation);
 }
 
 QByteArray Target::read(quint64 offset, qint64 size)
 {
 	QByteArray result(size, '\0');
-	if (pread(mDevice.get(), result.data(), size_t(size), off_t(offset)) != size)
-		throw driveError(QStringLiteral("Read at %1").arg(offset));
+	const auto operation = QStringLiteral("Read at %1").arg(offset);
+	if (withRetries(mReporter, operation, [&] { return pread(mDevice.get(), result.data(), size_t(size), off_t(offset)); }) != size)
+		throw driveError(operation);
 	return result;
 }
 

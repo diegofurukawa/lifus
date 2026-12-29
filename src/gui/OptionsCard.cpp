@@ -54,9 +54,9 @@ OptionsCard::OptionsCard(QWidget *parent) :
 	connect(mPersistence, &QSlider::valueChanged, this, &OptionsCard::refresh);
 	for (auto combo : {mScheme, mFileSystem, mEdition})
 		connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &OptionsCard::refresh);
-	for (auto toggle : {mLocalAccount, mVerify})
+	for (auto toggle : {mLocalAccount, mVerify, mNoDataCollection, mRegion, mSilentInstall})
 		connect(toggle, &QCheckBox::toggled, this, &OptionsCard::refresh);
-	connect(mAccountName, &QLineEdit::textChanged, this, &OptionsCard::changed);
+	connect(mAccountName, &QLineEdit::textChanged, this, &OptionsCard::refresh);
 	connect(mLocalAccount, &QCheckBox::clicked, this, [this](bool checked) {
 		if (checked)
 			mAccountName->setFocus();
@@ -100,6 +100,7 @@ QWidget *OptionsCard::createWindowsView()
 	mRegion = new ToggleRow(tr("Use the language and time zone of this PC"));
 	mNoBitLocker = new ToggleRow(tr("Turn off BitLocker encryption"));
 	mRemoveExtras = new ToggleRow(tr("Remove Copilot, Teams and OneDrive"));
+	mSilentInstall = new ToggleRow(tr("Erase the PC and install without any question"));
 	for (auto toggle : {mBypassRequirements, mNoOnlineAccount, mNoDataCollection})
 		toggle->setChecked(true);
 
@@ -114,6 +115,7 @@ QWidget *OptionsCard::createWindowsView()
 	layout->addWidget(mRegion);
 	layout->addWidget(mNoBitLocker);
 	layout->addWidget(mRemoveExtras);
+	layout->addWidget(mSilentInstall);
 	return view;
 }
 
@@ -182,8 +184,12 @@ QWidget *OptionsCard::createAdvancedView()
 
 	mScheme->addItem(QStringLiteral("GPT"), int(PartitionScheme::Gpt));
 	mScheme->addItem(QStringLiteral("MBR"), int(PartitionScheme::Mbr));
-	mTarget->setEnabled(false);
-	mTarget->setToolTip(tr("Follows the partition scheme"));
+	mTarget->setToolTip(tr("Follows the partition scheme. With MBR, a Windows drive can be limited to BIOS for old PCs."));
+	// Only the user causes this signal, not the code that fills in the choices.
+	connect(mTarget, QOverload<int>::of(&QComboBox::activated), this, [this] {
+		mBiosOnly = mTarget->currentData().toBool();
+		refresh();
+	});
 	mCluster->addItem(tr("Automatic"), 0);
 	for (const auto size : {4, 8, 16, 32, 64})
 		mCluster->addItem(tr("%1 KB").arg(size), size * 1024);
@@ -208,8 +214,23 @@ QWidget *OptionsCard::createAdvancedView()
 	mVerify = new ToggleRow(tr("Check the drive after writing"));
 	mVerify->setChecked(true);
 
+	mDriveView = new QWidget;
+	auto drive = new QVBoxLayout(mDriveView);
+	drive->setContentsMargins(0, 0, 0, 0);
+	drive->setSpacing(0);
+	mOldBiosFixes = new ToggleRow(tr("Fixes for old BIOSes"));
+	drive->addWidget(makeLabel(tr("Advanced drive properties"), "strong"));
+	drive->addWidget(mOldBiosFixes);
+	mValidateUefi = new ToggleRow(tr("Check the files at each start (UEFI)"));
+	drive->addWidget(mValidateUefi);
+
 	outer->addWidget(mLayoutFields);
+	outer->addWidget(mDriveView);
 	outer->addWidget(mVerify);
+	mSkipUnused = new ToggleRow(tr("Skip the free space of the image"));
+	mSkipUnused->setChecked(true);
+	mSkipUnused->setToolTip(tr("Faster. Old data of the drive may remain in the places that the image does not use."));
+	outer->addWidget(mSkipUnused);
 	return view;
 }
 
@@ -250,6 +271,10 @@ void OptionsCard::fillChoices()
 
 	const auto useGpt = mImage.bootsUefi && (mImage.kind == SourceKind::Windows || !mImage.bootsBios);
 	mScheme->setCurrentIndex(mScheme->findData(int(useGpt ? PartitionScheme::Gpt : PartitionScheme::Mbr)));
+	mBiosOnly = false;
+	mOldBiosFixes->setChecked(false);
+	mValidateUefi->setChecked(false);
+	mSilentInstall->setChecked(false);
 	mPersistence->setValue(0);
 	mWindowsMode->setCurrent(int(WriteMode::Extract));
 	mLinuxMode->setCurrent(int(mImage.canBootAsIso && !mImage.prefersRaw ? WriteMode::Extract : WriteMode::Raw));
@@ -265,15 +290,24 @@ void OptionsCard::refresh()
 	const auto kind = mImage.kind;
 	const auto current = options();
 	const auto raw = current.mode == WriteMode::Raw;
+	// It never comes back on its own after one of its conditions was missing for a moment.
+	if (mSilentInstall->isChecked() && !canBeSilent(current)) {
+		mSilentInstall->setChecked(false);
+		return;
+	}
 	setTitle(kind == SourceKind::Windows ? tr("Options for Windows") :
 		kind == SourceKind::Linux ? tr("Options for Linux") : tr("Options"));
 
 	// A Windows PE has no setup to customize, and older versions know none of the answers.
 	const auto customizes = kind == SourceKind::Windows && !mImage.windowsInstallFile.isEmpty() && mImage.windowsBuild >= 10240;
 	mWindowsView->setVisible(customizes);
-	mEditionView->setVisible(current.mode == WriteMode::WindowsToGo && mEdition->count() > 1);
+	mEditionView->setVisible((current.mode == WriteMode::WindowsToGo || current.windows.silentInstall) && mEdition->count() > 1);
 	mNoOnlineAccount->setVisible(isWindows11());
 	mRemoveExtras->setVisible(isWindows11());
+	mSilentInstall->setVisible(isWindows11() && current.mode == WriteMode::Extract);
+	mSilentInstall->setEnabled(canBeSilent(current));
+	mSilentInstall->setToolTip(canBeSilent(current) ? tr("The PC that starts from this drive loses everything on its disk, without a warning.") :
+		tr("Needs a local account with a name, the language of this PC, no data collection, and GPT under Advanced"));
 	mWindowsMode->setVisible(mImage.canRunFromDrive);
 	// The setup checks the requirements. Windows To Go does not use the setup.
 	mBypassRequirements->setVisible(current.mode != WriteMode::WindowsToGo && isWindows11());
@@ -291,9 +325,23 @@ void OptionsCard::refresh()
 
 	const auto isMbr = current.scheme == PartitionScheme::Mbr;
 	const auto target = kind == SourceKind::Format ? tr("Nothing, files only") :
-		kind == SourceKind::FreeDos || !mImage.bootsUefi ? tr("BIOS") : isMbr && mImage.bootsBios ? tr("BIOS and UEFI") : tr("UEFI");
+		kind == SourceKind::FreeDos || !mImage.bootsUefi || current.biosOnly ? tr("BIOS") : isMbr && mImage.bootsBios ? tr("BIOS and UEFI") : tr("UEFI");
 	mTarget->clear();
-	mTarget->addItem(target);
+	if (canLimitToBios()) {
+		mTarget->addItem(tr("BIOS and UEFI"), false);
+		mTarget->addItem(tr("Only BIOS (old PC)"), true);
+		mTarget->setCurrentIndex(mBiosOnly ? 1 : 0);
+	} else {
+		mTarget->addItem(target);
+	}
+	mTarget->setEnabled(canLimitToBios());
+	mDriveView->setVisible(kind != SourceKind::Format && !raw && current.mode != WriteMode::WindowsToGo);
+	mOldBiosFixes->setEnabled(canFixOldBios());
+	mOldBiosFixes->setToolTip(canFixOldBios() ? tr("Starts the partition earlier and adds a hidden one. Try this if an old PC does not find the drive.") :
+		tr("Needs the partition scheme MBR and an image that starts on BIOS"));
+	mValidateUefi->setEnabled(canValidateUefi(current));
+	mValidateUefi->setToolTip(canValidateUefi(current) ? tr("Finds damaged files before the system starts. The start takes longer.") :
+		tr("Needs a drive that starts on UEFI"));
 	// MBR cannot address more than 2 TiB.
 	const auto needsGpt = mDeviceSize > 2048ull * 1024 * MiB;
 	const auto boots = kind == SourceKind::Windows || kind == SourceKind::Linux;
@@ -324,6 +372,7 @@ void OptionsCard::refresh()
 	mAdvancedButton->setVisible(!isFormat);
 	mAdvancedView->setVisible(expanded || isFormat);
 	mAdvancedSummary->setVisible(!expanded && !isFormat);
+	mSkipUnused->setVisible(raw && mImage.unusedSize > 0);
 	mVerify->setVisible(!isFormat && current.mode != WriteMode::WindowsToGo);
 	mAdvancedButton->setIcon(Theme::instance().icon(expanded ? QStringLiteral("disclosure-open") : QStringLiteral("disclosure-closed"),
 		Theme::instance().colors().muted));
@@ -333,6 +382,31 @@ void OptionsCard::refresh()
 bool OptionsCard::isWindows11() const
 {
 	return mImage.windowsBuild >= 22000;
+}
+
+bool OptionsCard::canLimitToBios() const
+{
+	return mImage.kind == SourceKind::Windows && WriteMode(mWindowsMode->current()) == WriteMode::Extract
+		&& PartitionScheme(mScheme->currentData().toInt()) == PartitionScheme::Mbr && mImage.bootsBios && mImage.bootsUefi;
+}
+
+bool OptionsCard::canFixOldBios() const
+{
+	const auto extracts = mImage.kind == SourceKind::FreeDos || (mImage.kind == SourceKind::Windows && WriteMode(mWindowsMode->current()) == WriteMode::Extract)
+		|| (mImage.kind == SourceKind::Linux && WriteMode(mLinuxMode->current()) == WriteMode::Extract);
+	return extracts && mImage.bootsBios && PartitionScheme(mScheme->currentData().toInt()) == PartitionScheme::Mbr;
+}
+
+bool OptionsCard::canValidateUefi(const WriteOptions &options) const
+{
+	return (mImage.kind == SourceKind::Windows || mImage.kind == SourceKind::Linux) && options.mode == WriteMode::Extract
+		&& mImage.bootsUefi && !options.biosOnly;
+}
+
+bool OptionsCard::canBeSilent(const WriteOptions &options) const
+{
+	return mImage.kind == SourceKind::Windows && options.mode == WriteMode::Extract && options.scheme == PartitionScheme::Gpt
+		&& options.fileSystem == FileSystem::Ntfs && mImage.bootsUefi && canInstallSilently(options.windows, mImage);
 }
 
 QString OptionsCard::problem() const
@@ -386,6 +460,10 @@ WriteOptions OptionsCard::options() const
 		result.clusterSize = mCluster->currentData().toUInt();
 	result.badBlockPasses = mBadBlocks->currentData().toInt();
 	result.verify = mVerify->isChecked();
+	result.skipUnused = mSkipUnused->isChecked();
+	result.biosOnly = canLimitToBios() && mBiosOnly;
+	result.oldBiosFixes = canFixOldBios() && mOldBiosFixes->isChecked();
+	result.validateUefi = canValidateUefi(result) && mValidateUefi->isChecked();
 	if (mImage.kind == SourceKind::Windows && !mImage.windowsInstallFile.isEmpty() && mImage.windowsBuild >= 10240) {
 		auto &windows = result.windows;
 		const auto toGo = result.mode == WriteMode::WindowsToGo;
@@ -397,6 +475,10 @@ WriteOptions OptionsCard::options() const
 		windows.noBitLocker = mNoBitLocker->isChecked();
 		windows.removeExtras = isWindows11() && mRemoveExtras->isChecked();
 		windows.editionIndex = mEdition->currentData().toInt();
+		windows.silentInstall = mSilentInstall->isChecked() && canBeSilent(result);
+		// So that the drive is not mistaken for a harmless one later.
+		if (windows.silentInstall)
+			result.label = result.label.left(23).trimmed() + QStringLiteral(" (SILENT)");
 	}
 	return result;
 }

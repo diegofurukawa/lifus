@@ -45,6 +45,8 @@ struct ImageInfo
 	QString fileName;
 	QString system;
 	quint64 size = 0;
+	// The free space inside of a disk image that does not have to be written.
+	quint64 unusedSize = 0;
 	bool canBootAsIso = true;
 	bool canBootAsRaw = false;
 	// Both work, but an exact copy is the safer choice.
@@ -81,6 +83,8 @@ struct WindowsOptions
 	bool useRegion = false;
 	bool noBitLocker = false;
 	bool removeExtras = false;
+	// The setup erases the first disk of the PC and installs Windows without any question.
+	bool silentInstall = false;
 	int editionIndex = 0;
 };
 
@@ -95,6 +99,14 @@ struct WriteOptions
 	quint32 clusterSize = 0;
 	int badBlockPasses = 0;
 	bool verify = true;
+	// Leaves out the free space of ext4 partitions when a disk image is copied.
+	bool skipUnused = true;
+	// Leaves out the UEFI part of a Windows drive, because some old PCs only start from a drive with a single partition.
+	bool biosOnly = false;
+	// The layout that old BIOSes recognize as a hard disk: an early start and an extra hidden partition.
+	bool oldBiosFixes = false;
+	// The drive checks its files by itself each time it starts on a PC with UEFI.
+	bool validateUefi = false;
 	WindowsOptions windows;
 };
 

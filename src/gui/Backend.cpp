@@ -131,11 +131,13 @@ void Helper::run(const Job &job)
 {
 	mBuffer.clear();
 	mErrors.clear();
-	mSteps.clear();
 	mResult = {};
 	mStarted = mDone = mCancelled = false;
-	mHistory.clear();
-	mStep = -1;
+	mClock.invalidate();
+	mDrives.clear();
+	mExpected.clear();
+	for (const auto &device : job.devices)
+		mExpected.append(device.path);
 
 	// Root cannot look into a running AppImage, so the AppImage itself is started again.
 	QStringList arguments;
@@ -157,25 +159,26 @@ void Helper::cancel()
 	mProcess.closeWriteChannel();
 }
 
-int Helper::estimate(int step, qreal value)
+int Helper::estimate(Drive &drive, int step, qreal value)
 {
 	// The other steps are short and run on the disk of the PC, so they tell nothing about the drive.
 	static const QStringList telling = {QStringLiteral("copy"), QStringLiteral("write"), QStringLiteral("verify"),
 		QStringLiteral("badblocks"), QStringLiteral("save")};
 	const qint64 Window = 20000;
 	const qint64 Least = 3000;
-	if (step != mStep) {
-		mStep = step;
-		mHistory.clear();
+	if (step != drive.step) {
+		drive.step = step;
+		drive.history.clear();
 	}
-	if (!telling.contains(mSteps.value(step)))
+	if (!telling.contains(drive.steps.value(step)))
 		return -1;
 	const auto now = mClock.elapsed();
-	mHistory.append({now, value});
-	while (mHistory.size() > 2 && now - mHistory[1].first >= Window)
-		mHistory.removeFirst();
-	const auto time = now - mHistory.first().first;
-	const auto moved = value - mHistory.first().second;
+	auto &history = drive.history;
+	history.append({now, value});
+	while (history.size() > 2 && now - history[1].first >= Window)
+		history.removeFirst();
+	const auto time = now - history.first().first;
+	const auto moved = value - history.first().second;
 	return time < Least || moved <= 0 ? -1 : int((1 - value) * qreal(time) / moved / 1000);
 }
 
@@ -186,21 +189,36 @@ void Helper::readReports()
 		const auto report = QJsonDocument::fromJson(mBuffer.left(end)).object();
 		mBuffer.remove(0, end + 1);
 		const auto event = report["event"].toString();
+		const auto name = report["drive"].toString();
+		if (!name.isEmpty() && !mExpected.contains(name))
+			continue;
+		auto &drive = mDrives[name];
 		if (event == QLatin1String("steps")) {
 			mStarted = true;
-			mClock.start();
+			if (!mClock.isValid())
+				mClock.start();
+			// The steps are told again if they change.
+			drive.steps.clear();
 			for (const auto &step : report["steps"].toArray())
-				mSteps.append(step.toString());
+				drive.steps.append(step.toString());
 		} else if (event == QLatin1String("progress")) {
 			const auto value = report["value"].toDouble();
-			emit progress({mSteps, report["step"].toInt(), value, report["detail"].toString(), quint64(report["speed"].toDouble()),
-				estimate(report["step"].toInt(), value), quint64(report["done"].toDouble()), quint64(report["total"].toDouble())});
+			emit progress({name, drive.steps, report["step"].toInt(), value, report["detail"].toString(), quint64(report["speed"].toDouble()),
+				estimate(drive, report["step"].toInt(), value), quint64(report["done"].toDouble()), quint64(report["total"].toDouble())});
 		} else if (event == QLatin1String("log")) {
-			emit log(report["text"].toString());
-		} else if (event == QLatin1String("error")) {
-			mResult = {report["code"].toString(), report["detail"].toString(), report["values"].toObject()};
-		} else if (event == QLatin1String("done")) {
-			mDone = true;
+			emit log((name.isEmpty() ? QString() : name + QStringLiteral(": ")) + report["text"].toString());
+		} else if (event == QLatin1String("error") || event == QLatin1String("done")) {
+			const auto error = event == QLatin1String("done") ? HelperError() :
+				HelperError {report["code"].toString(), report["detail"].toString(), report["values"].toObject()};
+			if (name.isEmpty()) {
+				mDone = error.code.isEmpty();
+				mResult = error;
+				continue;
+			}
+			drive.ended = true;
+			if (!error.code.isEmpty())
+				emit log(QStringLiteral("%1: Error %2: %3").arg(name, error.code, error.detail));
+			emit driveFinished(name, error);
 		}
 	}
 }
@@ -210,6 +228,17 @@ void Helper::ended()
 	readReports();
 	if (!mErrors.trimmed().isEmpty())
 		emit log(QString::fromLocal8Bit(mErrors).trimmed());
+	auto told = 0;
+	for (const auto &drive : qAsConst(mDrives))
+		told += drive.ended;
+	if (told > 0 && mResult.code.isEmpty()) {
+		mDone = true;
+		// The helper itself ended early, for example because it was killed.
+		for (const auto &name : qAsConst(mExpected)) {
+			if (!mDrives.value(name).ended)
+				emit driveFinished(name, {QStringLiteral("internal"), QStringLiteral("The helper ended early"), {}});
+		}
+	}
 	if (!mDone && mResult.code.isEmpty()) {
 		const auto code = mProcess.exitCode();
 		if (mProcess.error() == QProcess::FailedToStart)

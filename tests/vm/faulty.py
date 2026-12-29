@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A plugin for nbdkit that behaves like a bad USB drive.
+import errno
 import nbdkit
 
 API_VERSION = 2
 options = {}
 store = bytearray()
+# Writes to this place fail: a few times on a "flaky" drive, always on a "dead" one. The kernel repeats a command by itself first.
+FAILING = 100 * 1024 * 1024
+failures = 12
 WORN = [(200 * 1024 * 1024, 4096), (450 * 1024 * 1024 + 8192, 1024)]
 
 
@@ -54,6 +58,12 @@ def pread(handle, buffer, offset, flags):
 
 
 def pwrite(handle, buffer, offset, flags):
+	global failures
+	if options["kind"] in ("flaky", "dead") and offset <= FAILING < offset + len(buffer) and any(buffer):
+		if options["kind"] == "dead" or failures > 0:
+			failures -= 1
+			nbdkit.set_error(errno.EIO)
+			raise RuntimeError("no contact")
 	for done, at, length in pieces(offset, len(buffer)):
 		store[at:at + length] = buffer[done:done + length]
 

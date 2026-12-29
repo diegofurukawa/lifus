@@ -1,6 +1,9 @@
 <RCC>
   <qresource prefix="/boot">
     <file>uefi-ntfs.img</file>
+    <file>md5sum/bootx64.efi</file>
+    <file>md5sum/bootia32.efi</file>
+    <file>md5sum/bootaa64.efi</file>
     <file>freedos/KERNEL.SYS</file>
     <file>freedos/KEYBOARD.SYS</file>
     <file>freedos/KEYBRD2.SYS</file>

@@ -17,6 +17,10 @@ grub-mkimage -O i386-pc -d "$modules" -o "$output/core.img" -c "$here/grub/early
 	loadenv ls cat halt reboot minicmd help keystatus probe cpuid date datetime \
 	gzio xzio lzopio squash4 all_video vbe vga video video_bochs video_cirrus gfxterm gfxterm_background gfxmenu font \
 	png jpeg tga terminal terminfo password_pbkdf2 play disk hdparm lspci
+# For old BIOSes the partition starts at 64 KiB, so this one can only do the bare minimum.
+grub-mkimage -O i386-pc -d "$modules" -o "$output/core-small.img" -c "$here/grub/small.cfg" -p '(,msdos1)/' \
+	biosdisk part_msdos ntfs fat ntldr freedos boot
+test "$(stat -c %s "$output/core-small.img")" -le 65024
 cp "$modules/boot.img" "$output/boot.img"
 # The image has to fit between the partition table and the first partition at 1 MiB.
 test "$(stat -c %s "$output/core.img")" -lt 1048064

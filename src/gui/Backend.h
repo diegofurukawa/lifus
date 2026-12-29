@@ -4,6 +4,7 @@
 #include "core/Job.h"
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QPair>
@@ -47,6 +48,8 @@ private:
 
 struct HelperProgress
 {
+	// The path, if the job has several drives.
+	QString drive;
 	QStringList steps;
 	int step = 0;
 	qreal value = 0;
@@ -79,26 +82,36 @@ public:
 
 signals:
 	void progress(const lifus::HelperProgress &progress);
+	// One of several drives has ended.
+	void driveFinished(const QString &drive, const lifus::HelperError &error);
+	// The error is about the whole job. It is empty if every drive of several told its own result.
 	void finished(const lifus::HelperError &error);
 	void log(const QString &text);
 
 private:
 	void readReports();
 	void ended();
-	int estimate(int step, qreal value);
+	// What is known about a drive. A job for a single one has no name for it.
+	struct Drive
+	{
+		QStringList steps;
+		// The recent progress of the current step.
+		QVector<QPair<qint64, qreal>> history;
+		int step = -1;
+		bool ended = false;
+	};
+	int estimate(Drive &drive, int step, qreal value);
 
 	QProcess mProcess;
 	QByteArray mBuffer;
 	QByteArray mErrors;
-	QStringList mSteps;
 	HelperError mResult;
 	bool mStarted = false;
 	bool mDone = false;
 	bool mCancelled = false;
 	QElapsedTimer mClock;
-	// The recent progress of the current step.
-	QVector<QPair<qint64, qreal>> mHistory;
-	int mStep = -1;
+	QStringList mExpected;
+	QHash<QString, Drive> mDrives;
 };
 
 } // namespace lifus

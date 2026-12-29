@@ -206,9 +206,9 @@ void MainWindow::choose(SourceKind kind)
 void MainWindow::confirmAndStart()
 {
 	const auto action = mImage.kind == SourceKind::Format ? tr("Erase and format") : tr("Erase and write");
-	// The list may change while the question is open, but the answer is only about this drive.
-	mConfirmed = mDeviceCard->device();
-	ConfirmDialog dialog(mConfirmed, action, this);
+	// The list may change while the question is open, but the answer is only about these drives.
+	mConfirmed = mDeviceCard->devices();
+	ConfirmDialog dialog(mConfirmed, action, mOptionsCard->options().windows.silentInstall, this);
 	if (dialog.exec() == QDialog::Accepted)
 		emit startRequested();
 }
@@ -224,9 +224,9 @@ void MainWindow::setImage(const ImageInfo &image)
 	emit imageChanged();
 }
 
-DeviceInfo MainWindow::selectedDevice() const
+QVector<DeviceInfo> MainWindow::selectedDevices() const
 {
-	return mDeviceCard->device();
+	return mDeviceCard->devices();
 }
 
 void MainWindow::setDevices(const QVector<DeviceInfo> &devices)
@@ -249,12 +249,12 @@ void MainWindow::showSetup(const QString &notice)
 
 void MainWindow::showProgress()
 {
-	const auto device = mConfirmed.size > 0 ? mConfirmed : mDeviceCard->device();
-	const auto title = mImage.kind == SourceKind::Format ? tr("Formatting the drive") :
+	const auto devices = mConfirmed.isEmpty() ? mDeviceCard->devices() : mConfirmed;
+	const auto title = mImage.kind == SourceKind::Format ? (devices.size() > 1 ? tr("Formatting the drives") : tr("Formatting the drive")) :
 		mImage.kind == SourceKind::FreeDos ? tr("Writing FreeDOS") : tr("Writing %1").arg(mImage.system);
 	// Without this, the focus moves on to the menu when the start button disappears.
 	mProgressPage->setFocusPolicy(Qt::TabFocus);
-	mProgressPage->start(title, device, planLayout(device, mImage, mOptionsCard->options()), mImage.kind);
+	mProgressPage->start(title, devices, planLayout(devices.value(0), mImage, mOptionsCard->options()), mImage.kind);
 	mPages->setCurrentWidget(mProgressPage);
 	mProgressPage->setFocus();
 	refresh();
@@ -262,7 +262,8 @@ void MainWindow::showProgress()
 
 void MainWindow::showSaving(const DeviceInfo &device)
 {
-	mProgressPage->start(tr("Saving the drive to a file"), device, {{PartitionRole::Main, {}, device.size}}, SourceKind::Raw);
+	mConfirmed = {device};
+	mProgressPage->start(tr("Saving the drive to a file"), {device}, {{PartitionRole::Main, {}, device.size}}, SourceKind::Raw);
 	mPages->setCurrentWidget(mProgressPage);
 	refresh();
 }
@@ -272,15 +273,26 @@ void MainWindow::setProgress(const ProgressInfo &info)
 	mProgressPage->setProgress(info);
 }
 
+void MainWindow::setDriveProgress(const QString &drive, const ProgressInfo &info)
+{
+	mProgressPage->setDriveProgress(drive, info);
+}
+
+void MainWindow::setDriveResult(const QString &drive, bool success, const QString &text)
+{
+	mProgressPage->setDriveResult(drive, success, text);
+}
+
 void MainWindow::showStopping()
 {
 	mSecondary->setEnabled(false);
-	mStatus->setText(tr("Stopping… Do not unplug the drive"));
+	mStatus->setText(mConfirmed.size() > 1 ? tr("Stopping… Do not unplug the drives") : tr("Stopping… Do not unplug the drive"));
 }
 
 void MainWindow::showResult(const ResultInfo &result)
 {
-	mFailed = !result.success;
+	// After a partial success there are drives to eject.
+	mFailed = !result.success && !result.partial;
 	mResultPage->setResult(result);
 	mPages->setCurrentWidget(mResultPage);
 	refresh();
@@ -299,25 +311,27 @@ void MainWindow::refresh()
 	mSecondary->setEnabled(true);
 	mStatus->setText({});
 	if (page == mProgressPage) {
-		mStatus->setText(tr("Do not unplug the drive"));
+		mStatus->setText(mConfirmed.size() > 1 ? tr("Do not unplug the drives") : tr("Do not unplug the drive"));
 		mSecondary->setText(tr("Cancel"));
 		return;
 	}
 	if (page == mResultPage) {
 		mPrimary->setEnabled(true);
-		mPrimary->setText(mFailed ? tr("Try again") : tr("Eject drive"));
+		mPrimary->setText(mFailed ? tr("Try again") : mConfirmed.size() > 1 ? tr("Eject drives") : tr("Eject drive"));
 		mSecondary->setText(mFailed ? tr("Show the log") : tr("Write another"));
 		return;
 	}
 
 	const auto device = mDeviceCard->device();
+	const auto several = mDeviceCard->devices().size() > 1;
 	const auto hasSource = mImage.kind != SourceKind::None;
 	const auto fits = device.size == 0 || mImage.size < device.size;
 	mOptionsCard->setVisible(hasSource && fits);
 	mDeviceCard->setProblem(fits ? QString() :
 		tr("The image needs %1 and does not fit on this drive. Use a larger one.").arg(humanSize(mImage.size)));
 	mDeviceCard->setPlan(fits ? planLayout(device, mImage, mOptionsCard->options()) : QVector<PlannedPartition>(), mImage.kind);
-	mPrimary->setText(mImage.kind == SourceKind::Format ? tr("Format drive") : tr("Write drive"));
+	mPrimary->setText(mImage.kind == SourceKind::Format ? (several ? tr("Format drives") : tr("Format drive")) :
+		several ? tr("Write drives") : tr("Write drive"));
 	const auto problem = fits ? mOptionsCard->problem() : QString();
 	mPrimary->setEnabled(hasSource && device.size > 0 && fits && problem.isEmpty() && !mAnalyzing);
 	mImageCard->setEnabled(!mAnalyzing);

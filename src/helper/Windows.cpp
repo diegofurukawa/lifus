@@ -206,38 +206,58 @@ void createBootStore(const QString &path, const QByteArray &windowsDevice, const
 
 void customizeSetup(const Job &job, const QString &root, const QString &workFolder, FileCopier &files, Reporter &reporter)
 {
-	if (job.options.windows.bypassRequirements) {
+	const auto bypass = job.options.windows.bypassRequirements;
+	const auto silent = job.options.windows.silentInstall;
+	if (bypass || silent) {
 		const auto wimPath = QStringLiteral("sources/boot.wim");
 		const auto hive = workFolder + QStringLiteral("/SYSTEM");
+		const auto answers = workFolder + QStringLiteral("/Autounattend.xml");
+		const auto check = workFolder + QStringLiteral("/lifus-disks.cmd");
 		WimProgress progress {reporter};
 		const auto wim = openWim(root + QLatin1Char('/') + wimPath, WIMLIB_OPEN_FLAG_WRITE_ACCESS, progress);
 		wimlib_wim_info info;
 		wimlib_get_wim_info(wim.get(), &info);
 		// The setup is the second image. Unofficial ones may only have one.
 		const auto index = info.image_count >= 2 ? 2 : 1;
-		const char *hivePath = "/Windows/System32/config/SYSTEM";
-		auto code = wimlib_extract_paths(wim.get(), index, QFile::encodeName(workFolder).constData(), &hivePath, 1,
-			WIMLIB_EXTRACT_FLAG_NO_ACLS | WIMLIB_EXTRACT_FLAG_NO_PRESERVE_DIR_STRUCTURE);
-		if (code != 0)
-			throw wimError(QStringLiteral("Read the registry of the setup"), code);
-		{
-			Registry registry(hive);
-			const auto key = registry.key({QStringLiteral("Setup"), QStringLiteral("LabConfig")});
-			for (const auto &name : {QStringLiteral("BypassTPMCheck"), QStringLiteral("BypassSecureBootCheck"), QStringLiteral("BypassRAMCheck")})
-				registry.setNumber(key, name, 1);
-			registry.save();
+		auto code = 0;
+		if (bypass) {
+			const char *hivePath = "/Windows/System32/config/SYSTEM";
+			code = wimlib_extract_paths(wim.get(), index, QFile::encodeName(workFolder).constData(), &hivePath, 1,
+				WIMLIB_EXTRACT_FLAG_NO_ACLS | WIMLIB_EXTRACT_FLAG_NO_PRESERVE_DIR_STRUCTURE);
+			if (code != 0)
+				throw wimError(QStringLiteral("Read the registry of the setup"), code);
+			{
+				Registry registry(hive);
+				const auto key = registry.key({QStringLiteral("Setup"), QStringLiteral("LabConfig")});
+				for (const auto &name : {QStringLiteral("BypassTPMCheck"), QStringLiteral("BypassSecureBootCheck"), QStringLiteral("BypassRAMCheck")})
+					registry.setNumber(key, name, 1);
+				registry.save();
+			}
+			code = wimlib_add_tree(wim.get(), index, QFile::encodeName(hive).constData(), hivePath, WIMLIB_ADD_FLAG_NO_ACLS);
 		}
-		code = wimlib_add_tree(wim.get(), index, QFile::encodeName(hive).constData(), hivePath, WIMLIB_ADD_FLAG_NO_ACLS);
+		if (code == 0 && silent) {
+			// Only answers that are here from the start can choose the disk. The setup keeps them for the later steps.
+			writeFile(answers, job.unattend.toUtf8());
+			code = wimlib_add_tree(wim.get(), index, QFile::encodeName(answers).constData(), "/Autounattend.xml", WIMLIB_ADD_FLAG_NO_ACLS);
+			writeFile(check, job.diskCheck.toUtf8());
+			if (code == 0)
+				code = wimlib_add_tree(wim.get(), index, QFile::encodeName(check).constData(), "/lifus-disks.cmd", WIMLIB_ADD_FLAG_NO_ACLS);
+		}
 		// Compacting keeps the file in one piece, which the NTFS driver of some firmware needs.
 		if (code == 0)
 			code = wimlib_overwrite(wim.get(), WIMLIB_WRITE_FLAG_UNSAFE_COMPACT, 0);
 		if (code != 0)
 			throw wimError(QStringLiteral("Change the setup"), code);
 		QFile::remove(hive);
+		QFile::remove(answers);
+		QFile::remove(check);
 		files.record(root, wimPath.toUtf8());
-		reporter.log(QStringLiteral("The setup skips the checks for TPM, Secure Boot and RAM"));
+		if (bypass)
+			reporter.log(QStringLiteral("The setup skips the checks for TPM, Secure Boot and RAM"));
+		if (silent)
+			reporter.log(QStringLiteral("The setup erases the first disk and installs Windows without questions"));
 	}
-	if (!job.unattend.isEmpty()) {
+	if (!job.unattend.isEmpty() && !silent) {
 		// The setup copies this folder to C:\Windows.
 		const auto folder = QStringLiteral("sources/$OEM$/$$/Panther");
 		QDir(root).mkpath(folder);

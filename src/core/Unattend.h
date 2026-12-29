@@ -14,6 +14,12 @@ struct Region
 	static Region ofThisPc();
 };
 
+// Whether everything is chosen that the setup would ask for. Otherwise it stops halfway, after it erased the disk.
+bool canInstallSilently(const WindowsOptions &options, const ImageInfo &image);
+
+// A script that the silent setup runs before it erases the disk. It only goes on if the PC has a single disk besides the drive.
+QString createDiskCheck();
+
 // Creates the answer file for the Windows setup. Empty if no option needs it.
 QString createUnattend(const WindowsOptions &options, const ImageInfo &image, const Region &region);
 

@@ -47,8 +47,9 @@ public:
 	bool isCancelled() const { return mCancelled; }
 	void checkCancelled() const;
 
+	static void send(const QJsonObject &object);
+
 private:
-	void send(const QJsonObject &object);
 
 	QVector<JobStep> mSteps;
 	int mCurrent = -1;

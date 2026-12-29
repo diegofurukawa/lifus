@@ -3,6 +3,7 @@
 
 #include "helper/System.h"
 
+#include <QCryptographicHash>
 #include <QHash>
 #include <QSet>
 
@@ -17,6 +18,13 @@ public:
 	// A staged partition is on the disk of the PC, so there is no need to wait for the data.
 	FileCopier(Reporter &reporter, const QString &partition, bool isStaged);
 
+	// Also keeps the MD5 of each file, for drives that check themselves.
+	void collectMd5() { mWantsMd5 = true; }
+	QByteArray md5(const QByteArray &path) const { return mMd5.value(path); }
+	quint64 fileSize(const QByteArray &path) const { return mSizes.value(path); }
+	// Whether the file on the drive is not the one of the image.
+	bool isChanged(const QByteArray &path) const { return mChanged.contains(path); }
+
 	// Finds everything below a folder. Paths that the filter refuses are left out.
 	void scan(const QString &from, const std::function<bool(const QByteArray &)> &filter = {});
 	quint64 size() const { return mSize; }
@@ -27,7 +35,7 @@ public:
 
 	// Records a file that was created or changed after it was copied.
 	void record(const QString &root, const QByteArray &path);
-	void forget(const QByteArray &path) { mHashes.remove(path); }
+	void forget(const QByteArray &path) { mHashes.remove(path); mSizes.remove(path); mMd5.remove(path); }
 	QList<QByteArray> files() const { return mHashes.keys(); }
 	void verify(const QString &root);
 
@@ -41,7 +49,7 @@ private:
 	void scanFolder(const QByteArray &root, const QByteArray &folder, const std::function<bool(const QByteArray &)> &filter,
 		QVector<Entry> &entries, int depth);
 	void copyFile(const QByteArray &from, const QByteArray &root, const QByteArray &path);
-	QByteArray hashFile(const QByteArray &path, bool isDrive);
+	QByteArray hashFile(const QByteArray &path, bool isDrive, QCryptographicHash *md5 = nullptr);
 	void flush(const QByteArray &folder);
 
 	Reporter &mReporter;
@@ -51,6 +59,9 @@ private:
 	QVector<Entry> mEntries;
 	QHash<QByteArray, QByteArray> mHashes;
 	QHash<QByteArray, quint64> mSizes;
+	QHash<QByteArray, QByteArray> mMd5;
+	QSet<QByteArray> mChanged;
+	bool mWantsMd5 = false;
 	quint64 mSize = 0;
 	quint64 mDone = 0;
 	quint64 mUnflushed = 0;

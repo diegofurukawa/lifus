@@ -18,6 +18,8 @@ public:
 	static QString step(const QString &id, const Job &job);
 	static ResultInfo success(const Job &job);
 	static ResultInfo error(const Job &job, const HelperError &error, int percent);
+	static QString drive(const Job &job, const QString &drive, const HelperError &error, int percent);
+	static ResultInfo several(const Job &job, const QHash<QString, HelperError> &outcomes, const QHash<QString, int> &percents);
 };
 
 QString Messages::step(const QString &id, const Job &job)
@@ -67,10 +69,14 @@ ResultInfo Messages::success(const Job &job)
 	result.title = tr("The drive is ready");
 	result.message = options.verify && !isToGo ? tr("%1 was written and checked.").arg(name) : tr("%1 was written.").arg(name);
 	result.listTitle = image.kind == SourceKind::Windows && !isToGo ? tr("To install it") : tr("To start it");
+	if (options.validateUefi && !isRaw && !isToGo)
+		result.message += QLatin1Char(' ') + tr("On a PC with UEFI it checks its files first, so the start takes longer.");
+	if (options.windows.silentInstall)
+		result.message += QLatin1Char(' ') + tr("Careful: it erases the disk of the PC without asking. Disconnect the other disks first.");
 	result.ordered = true;
 	result.list = QStringList {tr("Eject the drive and plug it into the other PC."),
 		tr("Turn the PC on and press the boot menu key, usually F12, F11, F8 or Esc.")};
-	const auto biosOnly = image.kind == SourceKind::FreeDos || (!isRaw && !image.bootsUefi);
+	const auto biosOnly = image.kind == SourceKind::FreeDos || (!isRaw && (!image.bootsUefi || options.biosOnly));
 	const auto uefiOnly = !isRaw && (!image.bootsBios || options.scheme == PartitionScheme::Gpt);
 	if (biosOnly)
 		result.list.append(tr("Choose the USB drive in the list. It only starts on PCs with BIOS or with CSM turned on."));
@@ -176,6 +182,49 @@ ResultInfo Messages::error(const Job &job, const HelperError &error, int percent
 	return result;
 }
 
+QString Messages::drive(const Job &job, const QString &drive, const HelperError &error, int percent)
+{
+	if (error.code.isEmpty())
+		return tr("Ready");
+	auto single = job;
+	for (const auto &device : job.devices) {
+		if (device.path == drive)
+			single.device = device;
+	}
+	const auto result = Messages::error(single, error, percent);
+	return result.title + QStringLiteral(". ") + result.message;
+}
+
+ResultInfo Messages::several(const Job &job, const QHash<QString, HelperError> &outcomes, const QHash<QString, int> &percents)
+{
+	auto ready = 0;
+	auto cancelled = 0;
+	for (const auto &outcome : outcomes) {
+		ready += outcome.code.isEmpty();
+		cancelled += outcome.code == QLatin1String("cancelled");
+	}
+	ResultInfo result;
+	if (ready == job.devices.size()) {
+		result = success(job);
+		result.title = tr("%1 drives are ready").arg(ready);
+		return result;
+	}
+	if (cancelled == job.devices.size()) {
+		result = error(job, {QStringLiteral("cancelled"), {}, {}}, 0);
+		result.message = tr("The drives are incomplete. Write or format them again before you use them.");
+		return result;
+	}
+	result.success = false;
+	result.partial = ready > 0;
+	result.title = ready > 0 ? tr("%1 of %2 drives are ready").arg(ready).arg(job.devices.size()) : tr("No drive is ready");
+	result.message = ready > 0 ? tr("You can use the ones that are ready. Write or format the others again.") : QString();
+	result.listTitle = tr("Drives");
+	for (const auto &device : job.devices)
+		result.list.append(tr("%1 (%2): %3", "name (path): result").arg(device.name, device.path,
+			drive(job, device.path, outcomes.value(device.path), percents.value(device.path))));
+	return result;
+}
+
 } // namespace
 
 QString stepName(const QString &id, const Job &job)
@@ -191,6 +240,16 @@ ResultInfo successMessage(const Job &job)
 ResultInfo errorMessage(const Job &job, const HelperError &error, int percent)
 {
 	return Messages::error(job, error, percent);
+}
+
+QString driveResult(const Job &job, const QString &drive, const HelperError &error, int percent)
+{
+	return Messages::drive(job, drive, error, percent);
+}
+
+ResultInfo severalMessage(const Job &job, const QHash<QString, HelperError> &outcomes, const QHash<QString, int> &percents)
+{
+	return Messages::several(job, outcomes, percents);
 }
 
 } // namespace lifus

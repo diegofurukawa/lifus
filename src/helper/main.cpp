@@ -2,6 +2,7 @@
 // The only part of LiFus that runs as root. It reads one job as a line of JSON and reports in JSON lines.
 // It stops when the standard input is closed.
 #include "helper/Runner.h"
+#include "helper/Several.h"
 
 #include <QCoreApplication>
 
@@ -24,6 +25,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	Reporter reporter;
+	Several several;
 	if (geteuid() != 0) {
 		reporter.fail(makeError("not-root"));
 		return 1;
@@ -36,16 +38,22 @@ int main(int argc, char **argv)
 			return 2;
 		line.append(character);
 	}
-	std::thread([&reporter] {
+	std::thread([&reporter, &several] {
 		char ignored[64];
 		while (read(STDIN_FILENO, ignored, sizeof(ignored)) > 0) {}
 		reporter.cancel();
+		several.cancel();
 	}).detach();
 
 	auto result = 0;
 	try {
-		runJob(Job::fromJson(line), reporter);
-		reporter.finish();
+		const auto job = Job::fromJson(line);
+		if (job.devices.size() > 1) {
+			result = several.run(job) ? 0 : 1;
+		} else {
+			runJob(job, reporter);
+			reporter.finish();
+		}
 	} catch (const JobError &error) {
 		reporter.fail(error);
 		result = 1;

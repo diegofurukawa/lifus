@@ -16,7 +16,10 @@ class DeviceCard : public Card
 public:
 	explicit DeviceCard(QWidget *parent = nullptr);
 	void setDevices(const QVector<DeviceInfo> &devices);
+	// Of several drives the smallest one, because it limits what fits.
 	DeviceInfo device() const;
+	// Everything that is going to be written.
+	QVector<DeviceInfo> devices() const;
 	bool hasDevices() const { return !mDevices.isEmpty(); }
 	void setPlan(const QVector<PlannedPartition> &plan, SourceKind kind);
 	// An empty text hides the problem.
@@ -31,9 +34,16 @@ signals:
 
 private:
 	void refresh();
+	void setSeveral(bool several);
+	void createRows(const QVector<DeviceInfo> &checked);
 
 	QVector<DeviceInfo> mDevices;
 	QComboBox *mCombo;
+	QPushButton *mSeveral;
+	QWidget *mList;
+	QVBoxLayout *mListLayout;
+	// Hard drives are written one at a time, so they are not in this list.
+	QVector<QPair<DeviceInfo, ToggleRow *>> mRows;
 	QWidget *mEmpty;
 	QLabel *mContents;
 	QWidget *mProblem;

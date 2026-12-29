@@ -1,4 +1,4 @@
-# Drives: a.img of 2 GB. Uses the packages in build/packages, with a real desktop session, polkit and udisks.
+# Drives: a.img of 2 GB, and b.img of 2 GB for part 3. Uses the packages in build/packages, with a real desktop session, polkit and udisks.
 # Usage of pictures: they are saved next to the drive images.
 dpkg -i /src/build/packages/lifus_*.deb > /tmp/dpkg.log 2>&1 && ok "install the package" || { bad "install the package"; tail -5 /tmp/dpkg.log; }
 mkdir -p /etc/polkit-1/localauthority/50-local.d /run/dbus /run/user/1000 /var/lib/polkit-1
@@ -58,6 +58,18 @@ if [ "$part" = 1 ]; then
 	check "the drive has the files: $(content /dev/sda1)" fsck.fat -n /dev/sda1
 	at LiFus 850 965; sleep 4; shot gui-5-ejected
 	[ -e /dev/sda ] && bad "the drive is still there" || ok "the drive was ejected"
+	quit
+elif [ "$part" = 3 ]; then
+	# Two drives in one go, with a single password.
+	run several lifus /home/tester/$image
+	at LiFus 590 178; at LiFus 885 222; at LiFus 885 262; shot gui-f-several
+	at LiFus 850 965; shot gui-g-confirm; at "Apagar os pendrives" 780 860; sleep 4; shot gui-h-writing
+	[ "$(pgrep -xc lifus-helper)" = 3 ] && ok "one job for each drive" || bad "$(pgrep -xc lifus-helper) helpers"
+	idle 90; sleep 2; shot gui-i-done
+	udevadm settle
+	for drive in a b; do check "the drive has the files: $(content /dev/sd${drive}1)" fsck.fat -n /dev/sd${drive}1; done
+	at LiFus 850 965; sleep 5; shot gui-j-ejected
+	ls /dev/sd[ab] > /dev/null 2>&1 && bad "the drives are still there" || ok "the drives were ejected"
 	quit
 else
 	cp /src/build/packages/LiFus-*.AppImage /home/tester/lifus.AppImage; chown tester /home/tester/lifus.AppImage

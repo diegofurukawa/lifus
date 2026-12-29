@@ -4,6 +4,7 @@
 
 #include "core/Format.h"
 #include "core/ImageStream.h"
+#include "core/UsedBlocks.h"
 
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -301,6 +302,8 @@ ImageInfo ImageAnalyzer::analyze(const QString &path, QString &error)
 	info.path = path;
 	info.fileName = name;
 	info.size = quint64(file.size());
+	if (info.canBootAsRaw && !info.compressed)
+		info.unusedSize = unusedSize(file.handle());
 	return info;
 }
 

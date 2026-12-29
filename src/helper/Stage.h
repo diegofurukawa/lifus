@@ -13,8 +13,9 @@ namespace lifus {
 class Stage
 {
 public:
-	// Returns nothing if this PC has no room for the data.
-	static std::unique_ptr<Stage> create(Reporter &reporter, quint64 partitionSize, quint64 dataSize, quint32 sectorSize);
+	// Returns nothing if this PC has no room for the data, also of the other jobs that run at the same time.
+	static std::unique_ptr<Stage> create(Reporter &reporter, quint64 partitionSize, quint64 dataSize, quint32 sectorSize,
+		int simultaneous = 1);
 
 	// Stands in for the partition.
 	QString path() const { return mDevice->path(); }

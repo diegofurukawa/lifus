@@ -15,6 +15,9 @@ O LiFus é um projeto independente. **Não é uma versão oficial do Rufus** e t
 - **Instalação do Windows 8 ou mais novo**, em PCs com UEFI (inclusive com Secure Boot) ou BIOS.
 - **Windows 10 e 11 do seu jeito:** dispensa TPM, Secure Boot e RAM mínima, dispensa a conta Microsoft, desativa a coleta de
   dados, cria uma conta local, usa o idioma e o fuso do seu PC, desativa o BitLocker e remove Copilot, Teams e OneDrive.
+- **Instalação silenciosa do Windows 11:** apaga o disco do PC e instala sem perguntar nada. Só funciona em PCs com um único disco.
+- **PCs antigos:** pendrive do Windows só para BIOS, com uma partição de Windows apenas, e correções para BIOS que não encontra o pendrive.
+- **Vários pendrives ao mesmo tempo**, com uma só senha. Se um falhar, os outros continuam.
 - **Windows To Go:** o Windows roda direto do pendrive, em PCs com UEFI.
 - **ISOs Linux** copiando os arquivos (o resto do pendrive fica livre) ou por cópia exata (DD). O programa sugere o modo.
 - **Persistência** para Ubuntu, Mint, Debian Live e derivados: arquivos e configurações ficam guardados entre reinícios.
@@ -23,7 +26,8 @@ O LiFus é um projeto independente. **Não é uma versão oficial do Rufus** e t
 - **Formatação** em FAT32, NTFS, exFAT e ext4, e pendrive com **FreeDOS**.
 - **Cópia do pendrive** para um arquivo `.img` ou `.img.zst`.
 - **Conferência:** relê o pendrive depois de gravar, calcula MD5, SHA-1, SHA-256 e SHA-512 da imagem, procura blocos ruins e
-  descobre pendrives com capacidade falsa.
+  descobre pendrives com capacidade falsa. Se quiser, o próprio pendrive confere os arquivos a cada início em UEFI.
+- **Falhas passageiras:** quando o pendrive falha por um instante, o LiFus tenta de novo até cinco vezes em vez de desistir.
 
 ## Instalação
 
@@ -80,12 +84,21 @@ Não há atualização automática. Baixe a versão nova e instale por cima, ou 
 - **Windows To Go** precisa de cerca de 23 GB para o Windows 11, ou seja, um pendrive de 32 GB ou mais. Use um rápido: em
   pendrives comuns o Windows fica lento. Os discos internos do PC ficam desligados, para proteger seus dados. Dá para ligá-los no
   Gerenciamento de Disco.
+- **PC antigo que não inicia pelo pendrive:** em **Avançado**, escolha o esquema de partição MBR e **Só BIOS (PC antigo)**. Se ainda não
+  funcionar, ligue **Correções para BIOS antigo**, em **Propriedades avançadas do drive**.
+- **Instalação silenciosa:** só pode ser ligada com conta local, idioma deste PC, sem coleta de dados e com GPT. O nome do pendrive
+  recebe "(SILENT)". Se o PC tiver mais de um disco, contando HDs USB e cartões, a instalação para e nada é apagado. Tire o pendrive
+  quando o PC reiniciar, ou deixe o disco interno em primeiro lugar na ordem de início.
+- **Vários pendrives:** o menor deles define os limites. HDs USB são gravados um por vez.
+- **Pular o espaço sem uso:** na cópia exata de imagens `.img` com ext4, o LiFus não grava o espaço livre. Dados antigos do pendrive
+  podem continuar nesse espaço. Imagens compactadas são gravadas por inteiro.
 - **FreeDOS** só inicia em PCs com BIOS ou com CSM ativado.
 - **O download do Windows** depende da página da Microsoft, que às vezes recusa pedidos. Nesse caso, o LiFus abre a página oficial
   no navegador.
 - **Espaço temporário:** ao copiar os arquivos de uma ISO, o LiFus primeiro os reúne em `/var/tmp`, porque o pendrive grava muito
   mais rápido em sequência. O espaço usado é o tamanho da ISO, ou cerca de 15 GB no Windows To Go, mais 2 GB de folga, e é
-  liberado no fim. Sem esse espaço, ele grava direto no pendrive, mais devagar.
+  liberado no fim. Com vários pendrives, multiplique pelo número deles. Sem esse espaço, ele grava direto no pendrive, mais devagar e
+  sem as novas tentativas.
 - **Pop!_OS e Proxmox** só iniciam por cópia exata, e o programa já escolhe esse modo.
 
 ## O que foi testado
@@ -96,11 +109,14 @@ Em máquinas virtuais, com pendrives virtuais:
 |---|---|
 | Windows 11 25H2 em português, UEFI com Secure Boot, sem TPM | Instalado até a área de trabalho, com conta local, fuso do Brasil e sem Copilot e Teams |
 | Windows 11 25H2 em português, BIOS, sem TPM | Instalado até a configuração inicial |
+| Windows 11 26H2 em português, instalação silenciosa, UEFI, um disco | Instalado até a área de trabalho sem nenhuma pergunta |
+| O mesmo pendrive, em um PC com dois discos | Para com um aviso e não apaga nada |
+| Windows 10 22H2 em português, só BIOS, com as correções para BIOS antigo | O instalador abre em BIOS |
 | Windows To Go com Windows 11 25H2, Secure Boot | Chega à área de trabalho, reinicia e mantém o disco interno desligado |
 | Ubuntu 26.04, com persistência | Inicia em BIOS e com Secure Boot |
 | Linux Mint 22.3, com persistência | Inicia em BIOS e UEFI, e um arquivo criado continua lá após reiniciar |
 | Pop!_OS 24.04, cópia exata | Inicia em UEFI |
-| Debian 13.7 (netinst) | O menu do instalador abre em BIOS e com Secure Boot |
+| Debian 13.7 (netinst) | O menu do instalador abre em BIOS e com Secure Boot, também com a conferência a cada início |
 | GParted Live 1.8.1 | Inicia em BIOS e com Secure Boot |
 | Clonezilla Live 3.3.5 | Inicia em BIOS |
 | WinPE 11 Sergei Strelec 2026.11.25 | Chega à área de trabalho em BIOS e com Secure Boot |
@@ -138,7 +154,7 @@ A primeira linha de cada `tests/vm/test-*.sh` diz quais pendrives ele usa. `tool
 ### Publicar uma versão
 
 1. Atualize a versão no `CMakeLists.txt`, a data em `packaging/io.github.diegofurukawa.lifus.metainfo.xml` e o `CHANGELOG.md`.
-2. Envie a mudança e crie a tag com o mesmo número: `git tag v1.0.0 && git push origin v1.0.0`.
+2. Envie a mudança e crie a tag com o mesmo número: `git tag v1.1.0 && git push origin v1.1.0`.
 3. O GitHub Actions compila, testa e publica o `.deb`, o AppImage e o `SHA256SUMS` em Releases.
 
 ## Créditos e licença
