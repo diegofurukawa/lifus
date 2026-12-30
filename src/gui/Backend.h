@@ -2,12 +2,12 @@
 #pragma once
 
 #include "core/Job.h"
+#include "core/TimeEstimate.h"
 
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
-#include <QPair>
 #include <QProcess>
 #include <QStringList>
 #include <QTimer>
@@ -94,13 +94,15 @@ private:
 	// What is known about a drive. A job for a single one has no name for it.
 	struct Drive
 	{
+		DeviceInfo device;
 		QStringList steps;
-		// The recent progress of the current step.
-		QVector<QPair<qint64, qreal>> history;
-		int step = -1;
+		TimeEstimate estimate;
 		bool ended = false;
 	};
-	int estimate(Drive &drive, int step, qreal value);
+	// How fast a drive was the last time, which makes the first estimate good.
+	static QString speedKey(const DeviceInfo &device);
+	static DriveSpeed knownSpeed(const DeviceInfo &device);
+	void rememberSpeeds() const;
 
 	QProcess mProcess;
 	QByteArray mBuffer;

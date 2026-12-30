@@ -1438,16 +1438,16 @@
             <translation>%1 por segundo</translation>
         </message>
         <message>
-            <source>%1 s left</source>
-            <translation>faltam %1 s</translation>
+            <source>less than 1 min left</source>
+            <translation>falta menos de 1 min</translation>
         </message>
         <message>
-            <source>%1 min %2 s left</source>
-            <translation>faltam %1 min %2 s</translation>
+            <source>about %1 min left</source>
+            <translation>faltam cerca de %1 min</translation>
         </message>
         <message>
-            <source>%1 h %2 min left</source>
-            <translation>faltam %1 h %2 min</translation>
+            <source>about %1 h %2 min left</source>
+            <translation>faltam cerca de %1 h %2 min</translation>
         </message>
         <message>
             <source>%1 of %2</source>

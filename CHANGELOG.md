@@ -1,5 +1,10 @@
 # Mudanças
 
+## Próxima versão
+
+- Tempo restante correto: soma o tempo de cada etapa, com a velocidade de cada uma, e aparece desde o início. Um começo lento do
+  pendrive não vira mais "faltam 2 horas". O LiFus lembra a velocidade de cada pendrive para acertar mais na próxima vez.
+
 ## 1.2.1
 
 - Muito menos memória: reunir os arquivos de uma ISO de 3,7 GB ocupava até 5,6 GB de cache e agora ocupa cerca de 250 MB.

@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSettings>
 #include <QStandardPaths>
 
 namespace lifus {
@@ -136,8 +137,12 @@ void Helper::run(const Job &job)
 	mClock.invalidate();
 	mDrives.clear();
 	mExpected.clear();
-	for (const auto &device : job.devices)
+	for (const auto &device : job.devices) {
 		mExpected.append(device.path);
+		mDrives.insert(device.path, {device, {}, TimeEstimate(job, device, knownSpeed(device))});
+	}
+	if (job.devices.isEmpty())
+		mDrives.insert({}, {job.device, {}, TimeEstimate(job, job.device, knownSpeed(job.device))});
 
 	// Root cannot look into a running AppImage, so the AppImage itself is started again.
 	QStringList arguments;
@@ -159,27 +164,32 @@ void Helper::cancel()
 	mProcess.closeWriteChannel();
 }
 
-int Helper::estimate(Drive &drive, int step, qreal value)
+QString Helper::speedKey(const DeviceInfo &device)
 {
-	// The other steps are short and run on the disk of the PC, so they tell nothing about the drive.
-	static const QStringList telling = {QStringLiteral("copy"), QStringLiteral("write"), QStringLiteral("verify"),
-		QStringLiteral("badblocks"), QStringLiteral("save")};
-	const qint64 Window = 20000;
-	const qint64 Least = 3000;
-	if (step != drive.step) {
-		drive.step = step;
-		drive.history.clear();
+	auto name = device.name;
+	// A slash would start a group.
+	return QStringLiteral("speed/%1 %2").arg(name.replace(QLatin1Char('/'), QLatin1Char(' '))).arg(device.size);
+}
+
+DriveSpeed Helper::knownSpeed(const DeviceInfo &device)
+{
+	const auto values = QSettings(QStringLiteral("lifus"), QStringLiteral("lifus")).value(speedKey(device)).toList();
+	return {values.value(0).toDouble(), values.value(1).toDouble()};
+}
+
+void Helper::rememberSpeeds() const
+{
+	QSettings settings(QStringLiteral("lifus"), QStringLiteral("lifus"));
+	for (const auto &drive : mDrives) {
+		const auto measured = drive.estimate.measured();
+		auto speed = knownSpeed(drive.device);
+		if (measured.write > 0)
+			speed.write = measured.write;
+		if (measured.read > 0)
+			speed.read = measured.read;
+		if (measured.write > 0 || measured.read > 0)
+			settings.setValue(speedKey(drive.device), QVariantList {speed.write, speed.read});
 	}
-	if (!telling.contains(drive.steps.value(step)))
-		return -1;
-	const auto now = mClock.elapsed();
-	auto &history = drive.history;
-	history.append({now, value});
-	while (history.size() > 2 && now - history[1].first >= Window)
-		history.removeFirst();
-	const auto time = now - history.first().first;
-	const auto moved = value - history.first().second;
-	return time < Least || moved <= 0 ? -1 : int((1 - value) * qreal(time) / moved / 1000);
 }
 
 void Helper::readReports()
@@ -201,10 +211,14 @@ void Helper::readReports()
 			drive.steps.clear();
 			for (const auto &step : report["steps"].toArray())
 				drive.steps.append(step.toString());
+			drive.estimate.setSteps(drive.steps);
 		} else if (event == QLatin1String("progress")) {
-			const auto value = report["value"].toDouble();
-			emit progress({name, drive.steps, report["step"].toInt(), value, report["detail"].toString(), quint64(report["speed"].toDouble()),
-				estimate(drive, report["step"].toInt(), value), quint64(report["done"].toDouble()), quint64(report["total"].toDouble())});
+			const auto step = report["step"].toInt();
+			const auto done = quint64(report["done"].toDouble());
+			const auto total = quint64(report["total"].toDouble());
+			const auto left = drive.estimate.update(mClock.elapsed(), step, report["fraction"].toDouble(), quint64(report["moved"].toDouble()), total);
+			emit progress({name, drive.steps, step, report["value"].toDouble(), report["detail"].toString(), quint64(report["speed"].toDouble()),
+				left, done, total});
 		} else if (event == QLatin1String("log")) {
 			emit log((name.isEmpty() ? QString() : name + QStringLiteral(": ")) + report["text"].toString());
 		} else if (event == QLatin1String("error") || event == QLatin1String("done")) {
@@ -226,6 +240,7 @@ void Helper::readReports()
 void Helper::ended()
 {
 	readReports();
+	rememberSpeeds();
 	if (!mErrors.trimmed().isEmpty())
 		emit log(QString::fromLocal8Bit(mErrors).trimmed());
 	auto told = 0;

@@ -86,7 +86,7 @@ void Reporter::progress(double fraction, const QString &detail, quint64 done, qu
 			finished += mSteps[i].weight * qBound(0.0, fraction, 1.0);
 	}
 	send({{"event", "progress"}, {"step", mCurrent}, {"value", all > 0 ? finished / all : 0}, {"detail", detail}, {"speed", mSpeed},
-		{"done", double(done)}, {"total", double(total)}});
+		{"fraction", qBound(0.0, fraction, 1.0)}, {"moved", double(mBytes)}, {"done", double(done)}, {"total", double(total)}});
 }
 
 void Reporter::log(const QString &text)

@@ -95,11 +95,13 @@ QString ProgressPage::remainingTime(int seconds) const
 {
 	if (seconds < 0)
 		return {};
+	// It is an estimate, so more digits would promise too much.
 	if (seconds < 60)
-		return tr("%1 s left").arg(seconds);
-	if (seconds < 3600)
-		return tr("%1 min %2 s left").arg(seconds / 60).arg(seconds % 60);
-	return tr("%1 h %2 min left").arg(seconds / 3600).arg(seconds / 60 % 60);
+		return tr("less than 1 min left");
+	const auto minutes = (seconds + 30) / 60;
+	if (minutes < 60)
+		return tr("about %1 min left").arg(minutes);
+	return tr("about %1 h %2 min left").arg(minutes / 60).arg(minutes % 60);
 }
 
 void ProgressPage::setProgress(const ProgressInfo &info)

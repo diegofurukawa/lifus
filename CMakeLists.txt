@@ -33,6 +33,7 @@ add_library(lifus_core STATIC
 	src/core/LayoutPlan.cpp
 	src/core/Md5List.cpp
 	src/core/Paths.cpp
+	src/core/TimeEstimate.cpp
 	src/core/Udf.cpp
 	src/core/Unattend.cpp
 	src/core/UsedBlocks.cpp)
@@ -103,7 +104,7 @@ if (BUILD_TESTS)
 	add_executable(lifus-job tools/job/main.cpp)
 	target_link_libraries(lifus-job PRIVATE lifus_core)
 	find_package(Qt6 REQUIRED COMPONENTS Test)
-	foreach (name devices bootconfig unattend analyzer streams layout usedblocks)
+	foreach (name devices bootconfig unattend analyzer streams layout usedblocks timeestimate)
 		add_executable(test_${name} tests/test_${name}.cpp)
 		target_link_libraries(test_${name} PRIVATE lifus_core Qt6::Test)
 		target_compile_definitions(test_${name} PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests")

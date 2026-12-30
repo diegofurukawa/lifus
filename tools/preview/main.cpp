@@ -86,7 +86,7 @@ ProgressInfo writing()
 	info.done = 2600 * MB;
 	info.total = 7600 * MB;
 	info.bytesPerSecond = 48 * MB;
-	info.secondsLeft = 132;
+	info.secondsLeft = 612;
 	return info;
 }
 
