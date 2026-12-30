@@ -16,6 +16,7 @@ namespace lifus {
 namespace {
 
 const size_t InputBlock = 1024 * 1024;
+const qint64 DropSize = 16 * 1024 * 1024;
 
 } // namespace
 
@@ -88,6 +89,12 @@ qint64 ImageStream::read(char *data, qint64 size)
 		total += count;
 		if (!mArchive)
 			mPosition += count;
+	}
+	// Nobody needs it again, and it would push the programs of the user out of memory.
+	if (position() - mDropped >= DropSize) {
+		// From the start, because the cache keeps large pieces that reach beyond the end of a part.
+		posix_fadvise(mDescriptor, 0, position(), POSIX_FADV_DONTNEED);
+		mDropped = position();
 	}
 	return total;
 }

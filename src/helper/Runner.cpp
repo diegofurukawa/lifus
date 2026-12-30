@@ -129,6 +129,8 @@ private:
 	Mount mountImage(WorkFolder &folder, std::unique_ptr<LoopDevice> &device, bool udfFirst)
 	{
 		device = std::make_unique<LoopDevice>(mImage.get());
+		if (!device->isDirect())
+			mReporter.log(QStringLiteral("The image goes through the cache"));
 		const auto path = folder.create(QStringLiteral("image"));
 		const QByteArray first = udfFirst ? "udf" : "iso9660";
 		const QByteArray second = udfFirst ? "iso9660" : "udf";

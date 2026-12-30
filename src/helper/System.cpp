@@ -94,6 +94,23 @@ AlignedBuffer makeBuffer(size_t size)
 	return AlignedBuffer(static_cast<char *>(data));
 }
 
+void dropCache(int file, qint64 offset, qint64 size)
+{
+	posix_fadvise(file, off_t(offset), off_t(size), POSIX_FADV_DONTNEED);
+}
+
+bool writeOut(int file, qint64 offset, qint64 size)
+{
+	// Some file systems cannot do it. They still tell about errors when the whole file is written.
+	const auto written = sync_file_range(file, off64_t(offset), off64_t(size),
+		SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER) == 0
+		|| errno == EINVAL || errno == ENOSYS || errno == ESPIPE || errno == EOPNOTSUPP;
+	const auto number = errno;
+	dropCache(file, 0, offset + size);
+	errno = number;
+	return written;
+}
+
 ssize_t withRetries(Reporter &reporter, const QString &operation, const std::function<ssize_t()> &transfer)
 {
 	const auto MostRetries = 5;
@@ -311,9 +328,14 @@ void LoopDevice::attach(int file, quint32 flags, quint32 sectorSize)
 		loop_config config = {};
 		config.fd = __u32(file);
 		config.block_size = sectorSize;
-		config.info.lo_flags = flags | LO_FLAGS_AUTOCLEAR;
-		if (mDevice.isValid() && ioctl(mDevice.get(), LOOP_CONFIGURE, &config) == 0)
+		// Without this the data stays in memory twice, once for the device and once for the file.
+		config.info.lo_flags = flags | LO_FLAGS_AUTOCLEAR | LO_FLAGS_DIRECT_IO;
+		if (mDevice.isValid() && ioctl(mDevice.get(), LOOP_CONFIGURE, &config) == 0) {
+			// The kernel quietly goes on without it if the file system of the file cannot do it.
+			loop_info64 info = {};
+			mIsDirect = ioctl(mDevice.get(), LOOP_GET_STATUS64, &info) == 0 && (info.lo_flags & LO_FLAGS_DIRECT_IO) != 0;
 			return;
+		}
 		if (errno != EBUSY)
 			break;
 	}

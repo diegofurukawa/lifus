@@ -29,6 +29,8 @@ struct WimProgress
 {
 	Reporter &reporter;
 	int partition = -1;
+	// The file that is unpacked.
+	int source = -1;
 	quint64 done = 0;
 	quint64 flushed = 0;
 };
@@ -60,9 +62,11 @@ wimlib_progress_status onProgress(wimlib_progress_msg message, wimlib_progress_i
 		progress.done = done;
 		progress.reporter.progress(double(done) / double(total) * 0.97, {}, done, total);
 		// Keeps the progress honest, because the data first goes to the memory of the PC.
-		if (progress.partition >= 0 && done - progress.flushed > 128 * 1024 * 1024) {
+		if (progress.partition >= 0 && done - progress.flushed > 64 * 1024 * 1024) {
 			progress.flushed = done;
 			fdatasync(progress.partition);
+			dropCache(progress.partition);
+			dropCache(progress.source);
 		}
 	}
 	return progress.reporter.isCancelled() ? WIMLIB_PROGRESS_STATUS_ABORT : WIMLIB_PROGRESS_STATUS_CONTINUE;
@@ -270,7 +274,8 @@ void customizeSetup(const Job &job, const QString &root, const QString &workFold
 void applyWindows(const QString &wimPath, int edition, const QString &partition, Reporter &reporter)
 {
 	const Descriptor device(::open(partition.toLatin1().constData(), O_RDONLY | O_CLOEXEC));
-	WimProgress progress {reporter, device.get()};
+	const Descriptor source(::open(QFile::encodeName(wimPath).constData(), O_RDONLY | O_CLOEXEC));
+	WimProgress progress {reporter, device.get(), source.get()};
 	const auto wim = openWim(wimPath, 0, progress);
 	const auto code = wimlib_extract_image(wim.get(), edition, partition.toLatin1().constData(), WIMLIB_EXTRACT_FLAG_NTFS);
 	if (code != 0)

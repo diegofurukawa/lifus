@@ -1,5 +1,10 @@
 # Mudanças
 
+## Próxima versão
+
+- Muito menos memória: reunir os arquivos de uma ISO de 3,7 GB ocupava até 5,6 GB de cache e agora ocupa cerca de 250 MB.
+- Reunir os arquivos no PC tem velocidade estável. Antes o sistema podia frear essa etapa e deixar a barra quase parada.
+
 ## 1.2.0
 
 - Pop!_OS também por cópia de arquivos, com escolha de MBR ou GPT e correções para BIOS antigo.

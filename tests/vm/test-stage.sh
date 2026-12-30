@@ -13,6 +13,8 @@ yes "old data" | dd of=/dev/sda bs=1M count=6000 iflag=fullblock conv=notrunc st
 yes "old data" | dd of=/dev/sda bs=1M count=1000 seek=7000 iflag=fullblock conv=notrunc status=none
 if job "$IMAGE" /dev/sda; then
 	grep -o '"text":"\(Writing\|Putting\|The drive holds\|Files\)[^"]*' /tmp/report.json; bar
+	# The kernel reads the table again once the drive is free, and the partitions are gone for a moment.
+	udevadm settle
 	check "NTFS is clean" ntfsfix -n /dev/sda1
 	same "$IMAGE" /dev/sda1 ntfs3
 	check "NTFS fills the partition" sh -c '[ $(($(blockdev --getsize64 /dev/sda1) - $(ntfsinfo -mf /dev/sda1 | sed -n "s/.*Volume Size in Clusters: //p") * 4096)) -lt 8192 ]'
@@ -21,6 +23,7 @@ if job "$IMAGE" /dev/sda; then
 fi
 if job "$LINUX" /dev/sda; then
 	grep -o '"text":"\(Writing\|Putting\|The drive holds\|Files\)[^"]*' /tmp/report.json; bar
+	udevadm settle
 	check "FAT is clean" fsck.fat -n /dev/sda1
 	same "$LINUX" /dev/sda1 vfat
 fi

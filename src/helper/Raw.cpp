@@ -27,6 +27,8 @@ const qint64 BlockSize = 4 * qint64(MiB);
 const int BlockCount = 8;
 // Written at once. Small enough to show progress and to stop soon on a drive with 1 MB per second.
 const qint64 WriteSize = qint64(MiB);
+// A saved drive is written to the disk of the PC in parts of this size.
+const qint64 FlushSize = 64 * qint64(MiB);
 
 struct Block
 {
@@ -309,6 +311,8 @@ void writeExtents(Target &target, quint64 offset, int file, const QVector<Extent
 			const auto &piece = pieces[next++];
 			if (readFully(reporter, source, data, qint64(piece.size), sourceOffset + piece.start) != qint64(piece.size))
 				throw makeError("drive", QStringLiteral("The data ends at %1").arg(piece.start));
+			// From the start, because the cache keeps large pieces that reach beyond the end of a part.
+			dropCache(source, 0, qint64(sourceOffset + piece.start + piece.size));
 			seen(data, piece);
 			return qint64(piece.size);
 		});
@@ -443,6 +447,7 @@ void saveDrive(Target &target, int output, bool compress, Reporter &reporter)
 	}
 	Block block;
 	quint64 done = 0;
+	qint64 flushed = 0;
 	while (source.take(block)) {
 		reporter.checkCancelled();
 		if (compress) {
@@ -459,6 +464,12 @@ void saveDrive(Target &target, int output, bool compress, Reporter &reporter)
 					throw makeError(errno == ENOSPC ? "output-space" : "output", QString::fromLocal8Bit(strerror(errno)));
 				part += count;
 			}
+		}
+		const auto written = qint64(lseek(output, 0, SEEK_CUR));
+		if (written - flushed >= FlushSize) {
+			if (!writeOut(output, flushed, written - flushed))
+				throw makeError(errno == ENOSPC ? "output-space" : "output", QString::fromLocal8Bit(strerror(errno)));
+			flushed = written;
 		}
 		done += quint64(block.size);
 		reporter.addBytes(quint64(block.size));

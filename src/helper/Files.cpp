@@ -24,6 +24,9 @@ const size_t CopyBlock = 1024 * 1024;
 const quint64 LeastFlush = 8 * MiB;
 const quint64 MostFlush = 128 * MiB;
 const qint64 FlushTime = 3000;
+// The disk of the PC is fast, but the kernel slows everything down once a few hundred MB wait to be written.
+const quint64 StagedFlush = 64 * MiB;
+const quint64 SmallestDropped = 256 * 1024;
 const int MaxDepth = 64;
 
 } // namespace
@@ -59,7 +62,7 @@ FileCopier::FileCopier(Reporter &reporter, const QString &partition, bool isStag
 	mReporter(reporter),
 	mPartition(partition),
 	mIsStaged(isStaged),
-	mFlushEvery(LeastFlush),
+	mFlushEvery(isStaged ? StagedFlush : LeastFlush),
 	mBuffer(makeBuffer(CopyBlock))
 {
 }
@@ -199,21 +202,46 @@ void FileCopier::copyFile(const QByteArray &from, const QByteArray &root, const 
 		size += quint64(count);
 		mDone += quint64(count);
 		mUnflushed += quint64(count);
-		if (!mIsStaged && mUnflushed >= mFlushEvery) {
+		if (mIsStaged && mUnflushed >= mFlushEvery) {
+			writeOutStaged(output.get());
+			dropCache(source.get());
+		} else if (mUnflushed >= mFlushEvery) {
 			QElapsedTimer time;
 			time.start();
 			if (fdatasync(output.get()) != 0)
 				throw driveError(QStringLiteral("Write ") + name);
 			flush(root);
+			dropCache(source.get());
+			dropCache(output.get());
 			mFlushEvery = qBound(LeastFlush, time.elapsed() < FlushTime / 2 ? mFlushEvery * 2 : time.elapsed() > FlushTime * 2 ? mFlushEvery / 2 : mFlushEvery, MostFlush);
 		}
 		mReporter.addBytes(quint64(count));
 		mReporter.progress(double(mDone) / double(qMax<quint64>(mSize, 1)), name, mDone, mSize);
 	}
+	dropCache(source.get());
+	// Tiny files are not worth opening them again.
+	if (size >= SmallestDropped)
+		mCached.append(root + '/' + path);
 	mHashes.insert(path, hash.result());
 	if (mWantsMd5)
 		mMd5.insert(path, md5.result());
 	mSizes.insert(path, size);
+}
+
+// Does not wait until the disk of the PC emptied its own cache, which takes long on some and only matters at the end.
+void FileCopier::writeOutStaged(int output)
+{
+	mUnflushed = 0;
+	auto worked = writeOut(output, 0, 0);
+	for (const auto &path : qAsConst(mCached)) {
+		const Descriptor file(open(path.constData(), O_RDONLY | O_CLOEXEC));
+		worked = worked && (!file.isValid() || writeOut(file.get(), 0, 0));
+	}
+	mCached.clear();
+	// ntfs-3g writes through the cache of the partition.
+	const Descriptor partition(open(mPartition.toLocal8Bit().constData(), O_RDONLY | O_CLOEXEC));
+	if (!worked || (partition.isValid() && !writeOut(partition.get(), 0, 0)))
+		throw makeError("internal", QStringLiteral("Write the temporary file: ") + QString::fromLocal8Bit(strerror(errno)));
 }
 
 void FileCopier::flush(const QByteArray &folder)
@@ -224,6 +252,14 @@ void FileCopier::flush(const QByteArray &folder)
 	const Descriptor partition(open(mPartition.toLocal8Bit().constData(), O_RDONLY | O_CLOEXEC));
 	if ((root.isValid() && syncfs(root.get()) != 0) || (partition.isValid() && fsync(partition.get()) != 0))
 		throw driveError(QStringLiteral("Write the last data"));
+	for (const auto &path : qAsConst(mCached)) {
+		const Descriptor file(open(path.constData(), O_RDONLY | O_CLOEXEC));
+		if (file.isValid())
+			dropCache(file.get());
+	}
+	mCached.clear();
+	if (partition.isValid())
+		dropCache(partition.get());
 }
 
 QByteArray FileCopier::hashFile(const QByteArray &path, bool isDrive, QCryptographicHash *md5)
@@ -233,6 +269,7 @@ QByteArray FileCopier::hashFile(const QByteArray &path, bool isDrive, QCryptogra
 		return {};
 	posix_fadvise(file.get(), 0, 0, POSIX_FADV_SEQUENTIAL);
 	QCryptographicHash hash(QCryptographicHash::Blake2b_256);
+	quint64 cached = 0;
 	for (;;) {
 		mReporter.checkCancelled();
 		const auto count = ::read(file.get(), mBuffer.get(), CopyBlock);
@@ -243,6 +280,11 @@ QByteArray FileCopier::hashFile(const QByteArray &path, bool isDrive, QCryptogra
 		}
 		if (count == 0)
 			break;
+		cached += quint64(count);
+		if (cached >= StagedFlush) {
+			dropCache(file.get());
+			cached = 0;
+		}
 		hash.addData(mBuffer.get(), count);
 		if (md5)
 			md5->addData(mBuffer.get(), count);

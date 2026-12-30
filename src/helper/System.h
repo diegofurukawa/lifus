@@ -36,6 +36,14 @@ struct FreeDeleter { void operator()(char *data) const { free(data); } };
 using AlignedBuffer = std::unique_ptr<char, FreeDeleter>;
 AlignedBuffer makeBuffer(size_t size);
 
+// Takes data that is not needed again out of the cache, so that it does not push the programs of the user out of memory.
+// Data that is not on the disk yet stays. A size of 0 means up to the end.
+void dropCache(int file, qint64 offset = 0, qint64 size = 0);
+
+// Writes a part of a file to the disk and takes everything up to its end out of the cache. The kernel slows a program down a lot
+// once too much data is waiting. A size of 0 means up to the end. Returns false if writing failed.
+bool writeOut(int file, qint64 offset, qint64 size);
+
 // Repeats a read or write that failed with an error which often goes away by itself, like the SDK of Etcher does.
 // Bad contacts and overheated drives cause them. Leaves errno alone, so the caller can report the last error.
 ssize_t withRetries(Reporter &reporter, const QString &operation, const std::function<ssize_t()> &transfer);
@@ -104,11 +112,14 @@ public:
 	// Can be written to and has sectors of this size.
 	LoopDevice(int file, quint32 sectorSize);
 	QString path() const { return mPath; }
+	// Whether the data goes past the cache of the file.
+	bool isDirect() const { return mIsDirect; }
 
 private:
 	void attach(int file, quint32 flags, quint32 sectorSize);
 
 	Descriptor mDevice;
+	bool mIsDirect = false;
 	QString mPath;
 };
 

@@ -15,7 +15,7 @@ namespace lifus {
 class FileCopier
 {
 public:
-	// A staged partition is on the disk of the PC, so there is no need to wait for the data.
+	// A staged partition is on the disk of the PC, which is fast enough to write in larger parts.
 	FileCopier(Reporter &reporter, const QString &partition, bool isStaged);
 
 	// Also keeps the MD5 of each file, for drives that check themselves.
@@ -51,6 +51,7 @@ private:
 	void copyFile(const QByteArray &from, const QByteArray &root, const QByteArray &path);
 	QByteArray hashFile(const QByteArray &path, bool isDrive, QCryptographicHash *md5 = nullptr);
 	void flush(const QByteArray &folder);
+	void writeOutStaged(int output);
 
 	Reporter &mReporter;
 	QString mPartition;
@@ -65,6 +66,8 @@ private:
 	quint64 mSize = 0;
 	quint64 mDone = 0;
 	quint64 mUnflushed = 0;
+	// Finished files that may still be in the cache.
+	QVector<QByteArray> mCached;
 	quint64 mFlushEvery;
 	AlignedBuffer mBuffer;
 };

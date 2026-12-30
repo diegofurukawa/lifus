@@ -33,6 +33,8 @@ private:
 	int mDescriptor;
 	qint64 mFileSize = 0;
 	qint64 mPosition = 0;
+	// What was read before this is out of the cache.
+	qint64 mDropped = 0;
 	archive *mArchive = nullptr;
 	QString mError;
 };

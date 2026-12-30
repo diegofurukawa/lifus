@@ -61,6 +61,8 @@ std::unique_ptr<Stage> Stage::create(Reporter &reporter, quint64 partitionSize, 
 		return refuse(error.detail);
 	}
 	reporter.log(QStringLiteral("Putting the files together in /var/tmp"));
+	if (!stage->mDevice->isDirect())
+		reporter.log(QStringLiteral("The temporary file goes through the cache"));
 	return stage;
 }
 
